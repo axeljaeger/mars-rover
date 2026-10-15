@@ -1,0 +1,15 @@
+<a class="mission-link" [routerLink]="staticObjects().isRunning ? ['/runtime', staticObjects().id] : ['/editor', staticObjects().id]" aria-label="Open map">
+  <img class="mission-preview" [src]="previewSvgUrl()" [alt]="staticObjects().name + ' map preview'" />
+  <span class="mission-name">
+    {{ staticObjects().name }}
+    @if (staticObjects().isRunning) {
+      <span class="running-badge">Running</span>
+    }
+  </span>
+</a>
+@if (staticObjects().isRunning) {
+  <button class="stop-btn material-symbols-outlined" type="button" aria-label="Stop simulation" (click)="requestStop($event)">stop</button>
+} @else {
+  <button class="start-btn material-symbols-outlined" type="button" aria-label="Start simulation" (click)="requestStart($event)">play_arrow</button>
+}
+<button class="delete material-symbols-outlined" type="button" aria-label="Delete map" (click)="requestDelete($event)">delete</button>

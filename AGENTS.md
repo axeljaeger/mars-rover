@@ -1,0 +1,63 @@
+# Mars Rover Agent Guide
+
+This file is the working map for Codex sessions in this repository. Keep it current when architecture, commands, or workflow changes.
+
+## Project Shape
+
+- Nx workspace with an Angular frontend in `apps/mars-rover`.
+- NestJS backend in `apps/mars-rover-backend`.
+- Generated TypeScript API client in `libs/mars-rover-api`.
+- Backend exposes Swagger/OpenAPI at `http://localhost:3001/api/docs` and JSON at `http://localhost:3001/docs-json`.
+- Frontend dev server proxies `/api/**` to `http://localhost:3001` via `apps/mars-rover/src/proxy.conf.js`.
+- Map editor canvas uses Babylon.js in `apps/mars-rover/src/app/static-objects-editor-canvas/StaticObjectsEditorCanvas.ts`.
+- Map editor state/API calls live in `apps/mars-rover/src/app/static-objects-editor/StaticObjectsStore.ts`.
+
+## Local Development
+
+1. Install dependencies with `pnpm install`.
+2. Start MongoDB with `pnpm dev:db`.
+3. Start backend and frontend together with `pnpm dev`.
+
+Useful URLs:
+
+- Frontend: `http://localhost:4200`
+- Backend API: `http://localhost:3001/api`
+- Swagger UI: `http://localhost:3001/api/docs`
+- Mongo Express: `http://localhost:8081`
+- Storybook: `http://localhost:4400`
+
+## Commands
+
+- `pnpm dev`: serve frontend and backend in parallel.
+- `pnpm dev:db`: start MongoDB and Mongo Express from Docker Compose.
+- `pnpm dev:frontend`: serve only the Angular app.
+- `pnpm dev:backend`: serve only the Nest app.
+- `pnpm build`: build frontend, backend, and API library.
+- `pnpm lint`: lint all workspace projects.
+- `pnpm storybook`: run frontend Storybook.
+- `pnpm generate:api`: regenerate `libs/mars-rover-api` from the running backend OpenAPI spec.
+
+## API Client Workflow
+
+When backend DTOs/controllers change:
+
+1. Start MongoDB and backend.
+2. Run `pnpm generate:api`.
+3. Review generated changes in `libs/mars-rover-api`.
+4. Update frontend imports/usages from `@mars-rover-api` as needed.
+
+## Collaboration Notes
+
+- Treat modified files as user work unless this session created the change.
+- Prefer small, focused edits that match the existing Angular/Nest/Nx style.
+- Use generated API client functions from `@mars-rover-api` instead of hand-written frontend fetch calls.
+- Keep canvas/Babylon lifecycle changes especially careful: verify render loop cleanup, mesh disposal, thin instance mappings, and signal effects.
+- For frontend changes, run or at least type/build-check the affected project. For visual canvas changes, start the app and verify in the browser when practical.
+- Avoid committing generated API changes unless they directly follow a backend contract change in the same task.
+
+## HTTPS Hosting
+
+- `docker compose up -d --build proxy` serves the single frontend at `https://localhost/` with HTTP/2 enabled and HTTP/1.1 fallback.
+- Angular uses the default base href `/`; nginx proxies the frontend and `/api/` on the same origin.
+- HTTP on `localhost:80` redirects to HTTPS, preserving the path; `PROXY_HTTP_PORT` configures that HTTP port.
+- `proxy-certs` generates a local self-signed certificate in the `proxy_certs` volume. Upstream Node/API connections use HTTP/1.1.

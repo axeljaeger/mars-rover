@@ -1,0 +1,38 @@
+# ----- Build-Stage -----
+FROM node:24-alpine AS build
+WORKDIR /app
+
+RUN corepack enable
+
+# Nur package-Dateien zuerst kopieren, damit Docker-Layer cachen kann
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
+RUN pnpm config set store-dir /pnpm/store
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
+
+# Rest des Codes
+COPY . .
+
+# Angular SSR Build
+# Optional: NODE_OPTIONS='--max_old_space_size=2048'
+RUN pnpm run build:frontend
+
+# ----- Runtime-Stage -----
+FROM node:24-alpine AS runtime
+ENV NODE_ENV=production \
+    PORT=4000 \
+    HOST=0.0.0.0
+
+WORKDIR /app
+
+# Nur die Build-Ergebnisse und nötige Runtime-Dependenzen
+# (Wenn dein server.mjs Laufzeit-Imports aus node_modules hat, diese minimal mitkopieren)
+COPY --from=build /app/dist/apps/mars-rover /app/dist
+
+# Wenn dein server auf statische Assets relativ zugreift, passt der Pfad bereits:
+#   /app/dist/<projektname>/server/server.mjs
+EXPOSE 4000
+
+# schöneres Stacktracing (optional)
+ENV NODE_OPTIONS="--enable-source-maps"
+
+CMD ["node", "dist/server/server.mjs"]

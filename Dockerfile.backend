@@ -1,0 +1,32 @@
+# -------- Build Stage --------
+FROM node:24-alpine AS build
+
+WORKDIR /app
+
+RUN corepack enable
+
+# nur package files zuerst (besseres Caching)
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
+RUN pnpm config set store-dir /pnpm/store
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
+
+# restlicher Code
+COPY . .
+
+# NestJS build (dist/)
+RUN pnpm run build:backend
+
+
+# -------- Runtime Stage --------
+FROM node:24-alpine
+
+WORKDIR /app
+
+ENV NODE_ENV=production
+
+COPY --from=build /app/dist/apps/mars-rover-backend /app/dist
+COPY --from=build /app/node_modules /app/node_modules
+
+EXPOSE 3000
+
+CMD ["node", "dist/main.js"]

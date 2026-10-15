@@ -1,0 +1,23 @@
+@defer (on viewport) {
+  <canvas marsBackground></canvas>
+} @placeholder {
+  <div class="loading"></div>
+}
+<main>
+<h1>mars rover</h1>
+<button class="big" [routerLink]="['/new']">Create</button>
+
+<ul>
+  @for (item of staticObjectsList.value(); track item['id']) {
+    <li>
+      <app-static-objects-tile
+        [staticObjects]="item"
+        [previewSvgUrl]="'/api/static-objects/' + item['id'] + '/preview.svg'"
+        (deleteRequested)="deleteStaticObjects($event)"
+        (startRequested)="startSimulation($event)"
+        (stopRequested)="stopSimulation($event)"
+      />
+    </li>
+  }
+</ul>
+</main>

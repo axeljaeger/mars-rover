@@ -1,0 +1,9 @@
+<button type="button" class="material-symbols-outlined" [class.selected]="selectedTool() === 'select'" (click)="selectTool.emit('select')" >
+arrow_selector_tool
+</button>
+<button type="button" class="material-symbols-outlined" [class.selected]="selectedTool() === 'add'" (click)="selectTool.emit('add')">
+add_circle
+</button>
+<button type="button" class="material-symbols-outlined" [class.selected]="selectedTool() === 'edge'" (click)="selectTool.emit('edge')" title="Connect Nodes">
+link
+</button>

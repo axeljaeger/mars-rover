@@ -1,0 +1,19 @@
+{
+  "name": "mars-rover-api",
+  "$schema": "../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "mars-rover-api/src",
+  "projectType": "library",
+  "tags": [],
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/mars-rover-api",
+        "main": "mars-rover-api/src/index.ts",
+        "tsConfig": "mars-rover-api/tsconfig.lib.json",
+        "assets": ["mars-rover-api/*.md"]
+      }
+    }
+  }
+}

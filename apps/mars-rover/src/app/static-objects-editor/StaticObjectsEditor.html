@@ -1,0 +1,28 @@
+@defer (on viewport) {
+  <canvas
+    #canvasRef
+    staticObjectsEditorCanvas
+    [staticObjectsId]="staticObjectsId()"
+    [reloadToken]="canvasReloadToken()"
+    (selectionToolbarPosition)="updateSelectionToolbarPosition($event)"
+    (selectedElement)="updateSelectedElement($event)"
+  ></canvas>
+} @placeholder {
+  <div class="loading"></div>
+}
+@if (selectionToolbarPosition(); as toolbarPos) {
+  <div
+    class="selection-toolbar"
+    [style.left.px]="toolbarPos.left"
+    [style.top.px]="toolbarPos.top"
+  >
+    <button type="button" class="toolbar-action">Edit</button>
+    <button type="button" class="toolbar-action danger" (click)="deleteSelectedElement()">Delete</button>
+  </div>
+}
+<nav>
+    <a routerLink="/maps" class="nav-link material-symbols-outlined" title="Home">home</a>
+    <input #nameInput type="text" [formField]="staticObjectsForm" (blur)="submitChanges()" (keydown.enter)="nameInput.blur()" (keydown.escape)="staticObjectsForm().reset()" title="Map Name" placeholder="Enter map name" />
+    <button type="button" class="start-simulation-btn material-symbols-outlined" (click)="startSimulation()" title="Start Simulation">play_arrow</button>
+</nav>
+<app-toolbar [selectedTool]="toolMode()" (selectTool)="store.setToolMode($event)" />

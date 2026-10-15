@@ -1,0 +1,128 @@
+{
+  "name": "mars-rover",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "prefix": "app",
+  "sourceRoot": "apps/mars-rover/src",
+  "tags": [],
+  "targets": {
+    "build": {
+      "executor": "@angular/build:application",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/apps/mars-rover",
+        "browser": "apps/mars-rover/src/main.ts",
+        "tsConfig": "apps/mars-rover/tsconfig.app.json",
+        "inlineStyleLanguage": "scss",
+        "assets": [
+          {
+            "glob": "**/*",
+            "input": "apps/mars-rover/public"
+          }
+        ],
+        "styles": ["apps/mars-rover/src/styles.scss"],
+        "server": "apps/mars-rover/src/main.server.ts",
+        "ssr": {
+          "entry": "apps/mars-rover/src/server.ts"
+        },
+        "outputMode": "server"
+      },
+      "configurations": {
+        "production": {
+          "budgets": [
+            {
+              "type": "initial",
+              "maximumWarning": "500kb",
+              "maximumError": "2.5mb"
+            },
+            {
+              "type": "anyComponentStyle",
+              "maximumWarning": "4kb",
+              "maximumError": "8kb"
+            }
+          ],
+          "outputHashing": "all"
+        },
+        "development": {
+          "optimization": false,
+          "extractLicenses": false,
+          "sourceMap": true
+        }
+      },
+      "defaultConfiguration": "production"
+    },
+    "serve": {
+      "continuous": true,
+      "executor": "@angular/build:dev-server",
+      "configurations": {
+        "production": {
+          "buildTarget": "mars-rover:build:production"
+        },
+        "development": {
+          "buildTarget": "mars-rover:build:development",
+          "proxyConfig": "apps/mars-rover/src/proxy.conf.js"
+        }
+      },
+      "defaultConfiguration": "development"
+    },
+    "extract-i18n": {
+      "executor": "@angular/build:extract-i18n",
+      "options": {
+        "buildTarget": "mars-rover:build"
+      }
+    },
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    },
+    "serve-static": {
+      "continuous": true,
+      "executor": "@nx/web:file-server",
+      "options": {
+        "buildTarget": "mars-rover:build",
+        "staticFilePath": "dist/apps/mars-rover/browser",
+        "spa": true
+      }
+    },
+    "storybook": {
+      "executor": "@storybook/angular-vite:start-storybook",
+      "options": {
+        "port": 4400,
+        "configDir": "apps/mars-rover/.storybook",
+        "browserTarget": "mars-rover:build-storybook"
+      },
+      "configurations": {
+        "ci": {
+          "quiet": true
+        }
+      }
+    },
+    "build-storybook": {
+      "executor": "@storybook/angular-vite:build-storybook",
+      "outputs": ["{options.outputDir}"],
+      "options": {
+        "outputDir": "dist/storybook/mars-rover",
+        "configDir": "apps/mars-rover/.storybook",
+        "browserTarget": "mars-rover:build-storybook"
+      },
+      "configurations": {
+        "ci": {
+          "quiet": true
+        }
+      }
+    },
+    "static-storybook": {
+      "executor": "@nx/web:file-server",
+      "dependsOn": ["build-storybook"],
+      "options": {
+        "buildTarget": "mars-rover:build-storybook",
+        "staticFilePath": "dist/storybook/mars-rover",
+        "spa": true
+      },
+      "configurations": {
+        "ci": {
+          "buildTarget": "mars-rover:build-storybook:ci"
+        }
+      }
+    }
+  }
+}

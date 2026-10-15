@@ -1,0 +1,11 @@
+{
+  "name": "mars-rover-backend-e2e",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "implicitDependencies": ["mars-rover-backend"],
+  "targets": {
+    "e2e": {
+      "dependsOn": ["mars-rover-backend:serve"]
+    }
+  }
+}

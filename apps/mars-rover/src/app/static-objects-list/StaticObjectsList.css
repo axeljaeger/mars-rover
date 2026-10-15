@@ -1,0 +1,64 @@
+canvas {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+}
+
+main {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    text-align: center;
+}
+
+h1 {
+    font-family: 'Audiowide', cursive;
+    font-size: 4rem;
+}
+
+@keyframes clickAnimation {
+    0% {
+        transform: scale(1);
+        opacity: 1;
+    }
+    50% {
+        transform: scale(1.2);
+        opacity: 0.5;
+    }
+    100% {
+        transform: scale(1);
+        opacity: 1;
+    }
+}
+
+button.big {
+    font-family: 'Audiowide', cursive;
+    font-size: 1.0rem;
+    padding: 1rem 2rem;
+    background-color: white;
+    border: none;
+    cursor: crosshair;
+}
+
+ul {
+    list-style: none;
+    display: flex;
+    padding: 0;
+    gap: 1rem;
+}
+
+li {
+    display: block;
+}
+
+a {
+    color: white;
+    text-decoration: none;
+}

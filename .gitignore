@@ -1,0 +1,21 @@
+node_modules
+.pnpm-store/
+.nx
+.angular
+dist
+src/client/**
+.claude/worktrees
+.claude/settings.local.json
+
+storybook-static
+
+# Logs
+logs/
+*.log
+
+# Local credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key

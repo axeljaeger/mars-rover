@@ -1,0 +1,6 @@
+node_modules
+.nx
+.angular
+dist
+.git
+logs
