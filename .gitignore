@@ -19,3 +19,9 @@ logs/
 !.env.example
 *.pem
 *.key
+
+playwright-report/
+test-results/
+compose-test.log
+
+.playwright/

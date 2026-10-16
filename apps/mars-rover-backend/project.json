@@ -9,29 +9,41 @@
       "executor": "nx:run-commands",
       "options": {
         "command": "webpack-cli build",
-        "args": ["--config-node-env=production"],
+        "args": [
+          "--config-node-env=production"
+        ],
         "cwd": "apps/mars-rover-backend"
       },
       "configurations": {
         "development": {
-          "args": ["--config-node-env=development"]
+          "args": [
+            "--config-node-env=development"
+          ]
         }
-      }
+      },
+      "outputs": [
+        "{workspaceRoot}/dist/apps/mars-rover-backend"
+      ]
     },
     "prune-lockfile": {
-      "dependsOn": ["build"],
+      "dependsOn": [
+        "build"
+      ],
       "cache": true,
       "executor": "@nx/js:prune-lockfile",
       "outputs": [
         "{workspaceRoot}/dist/apps/mars-rover-backend/package.json",
-        "{workspaceRoot}/dist/apps/mars-rover-backend/package-lock.json"
+        "{workspaceRoot}/dist/apps/mars-rover-backend/pnpm-lock.yaml",
+        "{workspaceRoot}/dist/apps/mars-rover-backend/pnpm-workspace.yaml"
       ],
       "options": {
         "buildTarget": "build"
       }
     },
     "copy-workspace-modules": {
-      "dependsOn": ["build"],
+      "dependsOn": [
+        "build"
+      ],
       "cache": true,
       "outputs": [
         "{workspaceRoot}/dist/apps/mars-rover-backend/workspace_modules"
@@ -42,14 +54,19 @@
       }
     },
     "prune": {
-      "dependsOn": ["prune-lockfile", "copy-workspace-modules"],
+      "dependsOn": [
+        "prune-lockfile",
+        "copy-workspace-modules"
+      ],
       "executor": "nx:noop"
     },
     "serve": {
       "continuous": true,
       "executor": "@nx/js:node",
       "defaultConfiguration": "development",
-      "dependsOn": ["build"],
+      "dependsOn": [
+        "build"
+      ],
       "options": {
         "buildTarget": "mars-rover-backend:build",
         "runBuildTargetDependencies": false

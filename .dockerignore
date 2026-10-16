@@ -4,3 +4,14 @@ node_modules
 dist
 .git
 logs
+
+.pnpm-store
+playwright-report
+test-results
+.env
+.env.*
+*.pem
+*.key
+
+.git
+.playwright

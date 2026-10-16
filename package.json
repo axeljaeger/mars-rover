@@ -18,7 +18,8 @@
     "e2e": "nx e2e",
     "generate:api": "openapi-ts -f ./openapi-ts.config.ts",
     "analyze:bundle": "npx nx build mars-rover --stats-json && npx esbuild-visualizer --metadata=dist/apps/mars-rover/stats.json --open=true",
-    "storybook": "nx run mars-rover:storybook"
+    "storybook": "nx run mars-rover:storybook",
+    "test:e2e": "npm exec --prefix .playwright -- playwright test"
   },
   "private": true,
   "dependencies": {

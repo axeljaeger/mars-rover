@@ -1,32 +1,26 @@
-# -------- Build Stage --------
-FROM node:24-alpine AS build
-
+# Build and install with tooling; ship only Nx's standalone deployment output.
+ARG BUILD_IMAGE=node:24-alpine
+ARG RUNTIME_IMAGE=node:24-alpine
+FROM ${BUILD_IMAGE} AS build
+USER root
 WORKDIR /app
-
-RUN corepack enable
-
-# nur package files zuerst (besseres Caching)
+RUN npm install --global pnpm@11.24.0
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
-RUN pnpm config set store-dir /pnpm/store
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
-
-# restlicher Code
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile --store-dir=/pnpm/store
 COPY . .
+ENV NX_DAEMON=false NX_NO_CLOUD=true
+RUN pnpm exec nx run mars-rover-backend:prune
 
-# NestJS build (dist/)
-RUN pnpm run build:backend
+FROM build AS production-dependencies
+WORKDIR /deploy
+COPY --from=build /app/dist/apps/mars-rover-backend/ ./
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --prod --frozen-lockfile --store-dir=/pnpm/store
 
-
-# -------- Runtime Stage --------
-FROM node:24-alpine
-
+FROM ${RUNTIME_IMAGE} AS runtime
 WORKDIR /app
-
-ENV NODE_ENV=production
-
-COPY --from=build /app/dist/apps/mars-rover-backend /app/dist
-COPY --from=build /app/node_modules /app/node_modules
-
+ENV NODE_ENV=production PORT=3000
+COPY --from=production-dependencies --chown=65532:65532 /deploy/ ./
+USER 65532:65532
 EXPOSE 3000
-
-CMD ["node", "dist/main.js"]
+ENTRYPOINT ["node"]
+CMD ["main.js"]

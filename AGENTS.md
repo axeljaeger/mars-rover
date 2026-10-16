@@ -61,3 +61,14 @@ When backend DTOs/controllers change:
 - Angular uses the default base href `/`; nginx proxies the frontend and `/api/` on the same origin.
 - HTTP on `localhost:80` redirects to HTTPS, preserving the path; `PROXY_HTTP_PORT` configures that HTTP port.
 - `proxy-certs` generates a local self-signed certificate in the `proxy_certs` volume. Upstream Node/API connections use HTTP/1.1.
+
+## Public CI
+
+- `.github/workflows/ci.yml` runs lint/build and Compose/Playwright E2E checks.
+- `compose.test.yml` and `tests/e2e/nginx.conf` are local/CI test infrastructure.
+- Run `pnpm test:e2e` against the running test stack; clean up with `docker compose -f compose.test.yml down -v`.
+- Publishing requires both CI jobs and runs only on trusted pushes; production deployment belongs in a private repository.
+
+- Local HTTPS nginx configuration lives in `tools/local/nginx.conf`; root Compose ports bind to loopback. Do not add production deployment manifests or secrets here.
+
+- Backend Docker builds use Nx `mars-rover-backend:prune` deployment output and official Node 24 Alpine bases. Maintain backend runtime dependencies in its package.json; never copy root node_modules into the runtime image.

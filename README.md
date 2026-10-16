@@ -115,3 +115,51 @@ NG_ALLOWED_HOSTS=localhost,127.0.0.1,rover.example.com docker compose up -d
 
 The generated certificate is intended for localhost testing. Public hosting needs
 a certificate matching its public hostname/IP to avoid browser certificate warnings.
+
+## Public CI and full-stack tests
+
+GitHub Actions runs lint/build and a disposable Compose stack on pull requests.
+The test stack has its own MongoDB in temporary storage and binds only to localhost.
+It contains no production credentials or hosting configuration.
+
+Run the same tests locally (Docker required):
+
+```sh
+pnpm install --frozen-lockfile
+npm install --prefix .playwright --no-package-lock --ignore-scripts @playwright/test@1.56.1
+npm exec --prefix .playwright -- playwright install chromium
+docker compose -f compose.test.yml up -d --build --wait --wait-timeout 180
+pnpm test:e2e
+docker compose -f compose.test.yml down -v
+```
+
+API tests cover the OpenAPI contract and mission create/rename/read/delete.
+Chromium verifies that persisted mission data appears after a page reload.
+Failure reports and container logs are retained in Actions for seven days.
+
+After both CI jobs pass, pushes to `main` and `v*` tags publish Linux AMD64 images
+to `ghcr.io/axeljaeger/mars-rover-frontend` and `ghcr.io/axeljaeger/mars-rover-api`.
+Tags include `sha-<full commit SHA>`, `main`, or the release tag. Image digests
+appear in the publishing job summary. Production should select image digests.
+GHCR packages initially default to private; explicitly change package visibility
+if anonymous public pulls are desired. Deployment stays in a separate private repository.
+
+Repository settings to enable on GitHub:
+
+- Require the `quality` and `e2e` checks on `main`; block force pushes and deletion.
+- Enable Dependabot alerts/security updates, secret scanning, and push protection.
+- Protect release tags so only maintainers can publish releases.
+
+Dependabot checks application dependencies, Actions, Dockerfiles, and Compose weekly.
+
+The root Compose file and `tools/local/nginx.conf` are localhost development fixtures only. The obsolete Docker-socket Traefik hosting manifest has been removed. Keep production domains, TLS configuration, credentials, orchestration manifests, and deployment automation exclusively in a separate private repository; this repository only publishes application images. No private deployment repository was created or modified by this change.
+
+If localhost port 8080 is occupied, start the test stack with `E2E_PORT=18080 docker compose -f compose.test.yml up -d --build --wait` and run `E2E_BASE_URL=http://127.0.0.1:18080 pnpm test:e2e`.
+
+## Backend deployment image
+
+`Dockerfile.backend` uses official Node 24 Alpine build and runtime bases. The build runs `nx run mars-rover-backend:prune`, which generates a standalone package, pruned pnpm lockfile, install settings, and any workspace modules. A separate stage installs only that package's production dependencies; the final image runs as UID/GID 65532 and contains no workspace development dependencies. Keep `apps/mars-rover-backend/package.json` in sync when backend runtime imports change.
+
+Both application images use official Node Alpine bases and require no DHI registry credentials. `BUILD_IMAGE` and `RUNTIME_IMAGE` build arguments allow testing other compatible Node 24 Alpine bases. DHI adoption is deferred until registry authentication is available.
+
+Validation of this optimization: Nx deployment packaging and the optimized build using Node 24 Alpine overrides passed. The ARM64 image measures 344,646,263 bytes locally (about 345 MB, 81% below the original 1.77 GB). All service health checks and both API/browser tests passed with UID/GID 65532. These tested Node Alpine bases are now the defaults. Compressed registry size remains unverified.
