@@ -79,7 +79,7 @@ services:
 
   #---- MongoDB ----
   mongo:
-    image: mongo:7
+    image: mongo:9
     # environment:
     # Für lokale Entwicklung oft ohne Auth, in Prod unbedingt Auth aktivieren
     # MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER}
