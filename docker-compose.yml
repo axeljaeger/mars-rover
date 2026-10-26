@@ -17,7 +17,7 @@ services:
 
   # Generates a local test certificate once in a Docker volume.
   proxy-certs:
-    image: alpine:3.22
+    image: alpine:3.24
     entrypoint: /bin/sh
     command:
       - -ec
@@ -34,7 +34,7 @@ services:
 
   # ---- Reverse Proxy (nginx) ----
   proxy:
-    image: nginx:1.28-alpine
+    image: nginx:1.29-alpine
     depends_on:
       web:
         condition: service_started
@@ -79,7 +79,7 @@ services:
 
   #---- MongoDB ----
   mongo:
-    image: mongo:7
+    image: mongo:9
     # environment:
     # Für lokale Entwicklung oft ohne Auth, in Prod unbedingt Auth aktivieren
     # MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER}
