@@ -45,8 +45,8 @@ importers:
         specifier: ^9.31.0
         version: 9.31.0(@babylonjs/core@9.12.0)
       '@gltf-transform/core':
-        specifier: ^4.2.1
-        version: 4.4.0
+        specifier: ^4.5.1
+        version: 4.5.1
       '@gltf-transform/extensions':
         specifier: ^4.3.0
         version: 4.4.0
@@ -2190,8 +2190,8 @@ packages:
   '@fluentui/tokens@1.0.0-alpha.24':
     resolution: {integrity: sha512-YrjGQfnxBR+9o8wXyTflON3Ohsv7OrZWYLVRU+7RaiFO1gcu36iDm3WjudlVmYuWRLDO0Gmxotm6RQNhbZuEQQ==}
 
-  '@gltf-transform/core@4.4.0':
-    resolution: {integrity: sha512-cOPxOhHFFz5hwmix+li1+Nnq5qMV/QD3fTCsVlApxxFACtFdjkt2R/juseD4gvZ7D2c/yl6OilKH0pvI735YyQ==}
+  '@gltf-transform/core@4.5.1':
+    resolution: {integrity: sha512-OWgBYssKHKoXMIrMb2N20jXqWRnMP9HdtcTFQBEAJtz4P+OOxx5fozl5eAeK7nktIs5uDE/lu4NbkE5VCZaR9g==}
 
   '@gltf-transform/extensions@4.4.0':
     resolution: {integrity: sha512-ZwEgFkkqnUR7d4m6roK9BycxxdoqJNtVyo7w5ShJ9syKBoQiXw2QrTSLwXaUAImSrEIl9Jh/wZTtvSVyviQuXg==}
@@ -11491,13 +11491,13 @@ snapshots:
     dependencies:
       '@swc/helpers': 0.5.23
 
-  '@gltf-transform/core@4.4.0':
+  '@gltf-transform/core@4.5.1':
     dependencies:
       property-graph: 4.1.0
 
   '@gltf-transform/extensions@4.4.0':
     dependencies:
-      '@gltf-transform/core': 4.4.0
+      '@gltf-transform/core': 4.5.1
       ktx-parse: 1.1.0
 
   '@griffel/core@1.21.3':

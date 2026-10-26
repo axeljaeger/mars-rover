@@ -35,7 +35,7 @@
     "@babylonjs/inspector": "^9.8.0",
     "@babylonjs/loaders": "^9.8.0",
     "@babylonjs/materials": "^9.31.0",
-    "@gltf-transform/core": "^4.2.1",
+    "@gltf-transform/core": "^4.5.1",
     "@gltf-transform/extensions": "^4.3.0",
     "@nestjs/common": "^11.0.0",
     "@nestjs/core": "^11.0.0",
