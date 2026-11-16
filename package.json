@@ -77,7 +77,7 @@
     "@schematics/angular": "22.2.5",
     "@storybook/angular-vite": "10.6.0",
     "@swc-node/register": "1.12.1",
-    "@swc/core": "1.16.1",
+    "@swc/core": "1.16.22",
     "@swc/helpers": "0.5.23",
     "@types/express": "^4.17.21",
     "@types/node": "26.6.6",
