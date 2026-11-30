@@ -37,13 +37,13 @@ importers:
         version: 9.12.0
       '@babylonjs/inspector':
         specifier: ^9.8.0
-        version: 9.12.0(b6212aa15a924f6a4fe291b0812821fa)
+        version: 9.12.0(19b1e7b383f7f6dbb64fbce5328062dc)
       '@babylonjs/loaders':
         specifier: ^9.8.0
         version: 9.12.0(@babylonjs/core@9.12.0)(babylonjs-gltf2interface@9.23.0)
       '@babylonjs/materials':
-        specifier: ^9.31.0
-        version: 9.31.0(@babylonjs/core@9.12.0)
+        specifier: ^9.37.0
+        version: 9.37.0(@babylonjs/core@9.12.0)
       '@gltf-transform/core':
         specifier: ^4.5.1
         version: 4.5.1
@@ -1200,8 +1200,8 @@ packages:
       '@babylonjs/core': ^9.0.0
       babylonjs-gltf2interface: ^9.0.0
 
-  '@babylonjs/materials@9.31.0':
-    resolution: {integrity: sha512-W+zNOay+0HPvJA1pvISSTzBENEs0n21kDh5RUklzWprGz9+u5qFOEHmtWPIluNCHW21r3LeXyTP1LEG/HzLrAw==}
+  '@babylonjs/materials@9.37.0':
+    resolution: {integrity: sha512-/MoPF9mvl5974VrdCA4yo8YLrO/PoF7zjZdVqnJ7VTTrClAZJ6kGZU/CIW6OVxdFBzlgLfnKVn61RMtSsn/sDg==}
     peerDependencies:
       '@babylonjs/core': ^9.0.0
 
@@ -9785,14 +9785,14 @@ snapshots:
     dependencies:
       '@babylonjs/core': 9.12.0
 
-  '@babylonjs/inspector@9.12.0(b6212aa15a924f6a4fe291b0812821fa)':
+  '@babylonjs/inspector@9.12.0(19b1e7b383f7f6dbb64fbce5328062dc)':
     dependencies:
       '@babylonjs/addons': 9.24.0(@babylonjs/core@9.12.0)
       '@babylonjs/core': 9.12.0
       '@babylonjs/gui': 9.24.0(@babylonjs/core@9.12.0)
       '@babylonjs/gui-editor': 9.24.0(@babylonjs/core@9.12.0)(@babylonjs/gui@9.24.0(@babylonjs/core@9.12.0))(@types/react-dom@19.2.5(@types/react@19.2.18))(@types/react@19.2.18)
       '@babylonjs/loaders': 9.12.0(@babylonjs/core@9.12.0)(babylonjs-gltf2interface@9.23.0)
-      '@babylonjs/materials': 9.31.0(@babylonjs/core@9.12.0)
+      '@babylonjs/materials': 9.37.0(@babylonjs/core@9.12.0)
       '@babylonjs/serializers': 9.23.0(@babylonjs/core@9.12.0)(babylonjs-gltf2interface@9.23.0)
       '@fluentui-contrib/react-resize-handle': 0.8.4(@fluentui/react-components@9.74.7(@types/react-dom@19.2.5(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(scheduler@0.27.0))(@types/react-dom@19.2.5(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@fluentui-contrib/react-virtualizer': 1.0.0(@fluentui/react-shared-contexts@9.26.3(@types/react@19.2.18)(react@19.2.8))(@types/react-dom@19.2.5(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -9807,7 +9807,7 @@ snapshots:
       '@babylonjs/core': 9.12.0
       babylonjs-gltf2interface: 9.23.0
 
-  '@babylonjs/materials@9.31.0(@babylonjs/core@9.12.0)':
+  '@babylonjs/materials@9.37.0(@babylonjs/core@9.12.0)':
     dependencies:
       '@babylonjs/core': 9.12.0
 
