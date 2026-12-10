@@ -1,4 +1,4 @@
-import { Types, type Connection, type Model } from 'mongoose';
+import mongoose, { Types, type Connection, type Model } from 'mongoose';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { StaticObjects, Node, Edge } from './schemas/static-objects.schema';
@@ -12,7 +12,6 @@ import { Accessor, Document as GLTFDocument, NodeIO } from '@gltf-transform/core
 import { EXTMeshGPUInstancing } from '@gltf-transform/extensions';
 import { StaticObjectsMapGltfNames } from '@mars-rover/mars-rover-shared';
 
-import { GridFSBucket } from 'mongodb';
 import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
 
@@ -84,7 +83,7 @@ const staticBoxIndices = [
 
 @Injectable()
 export class StaticObjectsService {
-  private buckets: Record<FileKind, GridFSBucket>;
+  private buckets: Record<FileKind, mongoose.mongo.GridFSBucket>;
 
   constructor(
     @InjectConnection() private connection: Connection,
@@ -96,8 +95,8 @@ export class StaticObjectsService {
     }
 
     this.buckets = {
-      driveways: new GridFSBucket(db, { bucketName: 'driveways' }),
-      staticObjectsPreviews: new GridFSBucket(db, { bucketName: 'staticObjectsPreviews' }),
+      driveways: new mongoose.mongo.GridFSBucket(db, { bucketName: 'driveways' }),
+      staticObjectsPreviews: new mongoose.mongo.GridFSBucket(db, { bucketName: 'staticObjectsPreviews' }),
     };
   }
 
@@ -145,9 +144,9 @@ export class StaticObjectsService {
     return doc ? toStaticObjectsDto(doc) : null;
   }
 
-  private toObjectId(docId: string): Types.ObjectId {
+  private toObjectId(docId: string): mongoose.mongo.ObjectId {
     if (!Types.ObjectId.isValid(docId)) throw new BadRequestException('Invalid docId');
-    return new Types.ObjectId(docId);
+    return new mongoose.mongo.ObjectId(docId);
   }
 
   private async findStaticObjectsOrThrow(docId: string) {
@@ -181,7 +180,7 @@ export class StaticObjectsService {
     }
   }
 
-  private async storeBuffer(bucket: GridFSBucket, id: Types.ObjectId, filename: string, buffer: Buffer) {
+  private async storeBuffer(bucket: mongoose.mongo.GridFSBucket, id: mongoose.mongo.ObjectId, filename: string, buffer: Buffer) {
     await bucket.delete(id).catch(() => undefined);
     await pipeline(Readable.from(buffer), bucket.openUploadStreamWithId(id, filename));
   }
