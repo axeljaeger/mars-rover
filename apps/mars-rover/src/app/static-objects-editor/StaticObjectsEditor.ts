@@ -6,7 +6,8 @@ import {
   input,
   signal,
 } from '@angular/core';
-import { debounce, FormField, form, submit } from '@angular/forms/signals';
+import { debounce, FormField, form, submit, validateStandardSchema } from '@angular/forms/signals';
+import { RenameStaticObjectsSchema, type RenameStaticObjectsDto } from '@mars-rover/mars-rover-shared';
 import { Router, RouterLink } from '@angular/router';
 
 import '@babylonjs/loaders/glTF';
@@ -33,20 +34,38 @@ export class StaticObjectsEditor implements AfterViewInit {
     this.store.loadStaticObjects(this.staticObjectsId());
   }
 
-  protected staticObjectsName = signal<string>('');
   protected selectedStableIndex = signal<string | null>(null);
   protected selectedType = signal<'node' | 'edge' | null>(null);
   protected canvasReloadToken = signal(0);
   protected selectionToolbarPosition = signal<{ left: number; top: number } | null>(null);
-  staticObjectsForm = form(this.staticObjectsName, (path) => debounce(path, 'blur'));
   staticObjects = this.store.staticObjects;
-  initStaticObjects = effect(() => {
-    this.staticObjectsName.set(this.staticObjects()?.name as string);
+
+  /**
+   * The rename form is validated with the *same* zod schema the backend uses
+   * for `PATCH /static-objects/:id/rename` (shared via @mars-rover/mars-rover-shared).
+   */
+  private readonly renameModel = signal<RenameStaticObjectsDto>({ name: '' });
+  protected readonly renameForm = form(this.renameModel, (path) => {
+    validateStandardSchema(path, RenameStaticObjectsSchema);
+    debounce(path.name, 'blur');
   });
-  submitChanges() {
-    submit(this.staticObjectsForm, async (form) => {
-      this.store.renameStaticObjects(this.staticObjectsId(), form().value());
+
+  private readonly syncRenameModel = effect(() => {
+    this.renameModel.set({ name: this.staticObjects()?.name ?? '' });
+  });
+
+  protected submitRename() {
+    if (!this.renameForm().dirty()) {
+      return;
+    }
+    submit(this.renameForm, async (form) => {
+      await this.store.renameStaticObjects(this.staticObjectsId(), form().value().name);
     });
+  }
+
+  protected resetRename() {
+    this.renameModel.set({ name: this.staticObjects()?.name ?? '' });
+    this.renameForm().reset();
   }
 
   updateSelectionToolbarPosition(position: { left: number; top: number } | null) {

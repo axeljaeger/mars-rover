@@ -126,7 +126,7 @@ Run the same tests locally (Docker required):
 
 ```sh
 pnpm install --frozen-lockfile
-npm install --prefix .playwright --no-package-lock --ignore-scripts @playwright/test@1.56.1
+npm install --prefix .playwright --no-package-lock --ignore-scripts @playwright/test@1.66.0
 npm exec --prefix .playwright -- playwright install chromium
 docker compose -f compose.test.yml up -d --build --wait --wait-timeout 180
 pnpm test:e2e

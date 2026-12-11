@@ -4,6 +4,14 @@ export type ClientOptions = {
     baseUrl: string;
 };
 
+export type StaticObjectsDto = {
+    id: string;
+    name: string;
+    nodes: Array<NodeDto>;
+    edges: Array<EdgeDto>;
+    isRunning: boolean;
+};
+
 export type NodeDto = {
     stableIndex: string;
     name: string;
@@ -13,16 +21,14 @@ export type NodeDto = {
 
 export type EdgeDto = {
     stableIndex: string;
+    /**
+     * stableIndex of the source node
+     */
     from: string;
+    /**
+     * stableIndex of the target node
+     */
     to: string;
-};
-
-export type StaticObjectsDto = {
-    id: string;
-    name: string;
-    nodes: Array<NodeDto>;
-    edges: Array<EdgeDto>;
-    isRunning: boolean;
 };
 
 export type CreateStaticObjectsDto = {
@@ -39,7 +45,7 @@ export type CreateNodeDto = {
     y: number;
 };
 
-export type NodeIndexMapDto = {
+export type IndexMapEntryDto = {
     thinInstanceIndex: number;
     stableIndex: string;
 };
@@ -47,11 +53,6 @@ export type NodeIndexMapDto = {
 export type CreateEdgeDto = {
     from: string;
     to: string;
-};
-
-export type EdgeIndexMapDto = {
-    thinInstanceIndex: number;
-    stableIndex: string;
 };
 
 export type DriveToNodeDto = {
@@ -196,7 +197,7 @@ export type StaticObjectsControllerGetNodeIndexMapData = {
 };
 
 export type StaticObjectsControllerGetNodeIndexMapResponses = {
-    200: Array<NodeIndexMapDto>;
+    200: Array<IndexMapEntryDto>;
 };
 
 export type StaticObjectsControllerGetNodeIndexMapResponse = StaticObjectsControllerGetNodeIndexMapResponses[keyof StaticObjectsControllerGetNodeIndexMapResponses];
@@ -242,7 +243,7 @@ export type StaticObjectsControllerGetEdgeIndexMapData = {
 };
 
 export type StaticObjectsControllerGetEdgeIndexMapResponses = {
-    200: Array<EdgeIndexMapDto>;
+    200: Array<IndexMapEntryDto>;
 };
 
 export type StaticObjectsControllerGetEdgeIndexMapResponse = StaticObjectsControllerGetEdgeIndexMapResponses[keyof StaticObjectsControllerGetEdgeIndexMapResponses];

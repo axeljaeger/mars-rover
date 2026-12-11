@@ -22,7 +22,20 @@
 }
 <nav>
     <a routerLink="/maps" class="nav-link material-symbols-outlined" title="Home">home</a>
-    <input #nameInput type="text" [formField]="staticObjectsForm" (blur)="submitChanges()" (keydown.enter)="nameInput.blur()" (keydown.escape)="staticObjectsForm().reset()" title="Map Name" placeholder="Enter map name" />
+    <input
+      #nameInput
+      type="text"
+      [formField]="renameForm.name"
+      [attr.aria-invalid]="renameForm.name().touched() && renameForm.name().invalid()"
+      (blur)="submitRename()"
+      (keydown.enter)="nameInput.blur()"
+      (keydown.escape)="resetRename()"
+      title="Map Name"
+      placeholder="Enter map name"
+    />
+    @if (renameForm.name().touched() && renameForm.name().invalid()) {
+      <span class="field-error" role="alert">{{ renameForm.name().errors()[0].message }}</span>
+    }
     <button type="button" class="start-simulation-btn material-symbols-outlined" (click)="startSimulation()" title="Start Simulation">play_arrow</button>
 </nav>
 <app-toolbar [selectedTool]="toolMode()" (selectTool)="store.setToolMode($event)" />
