@@ -3,7 +3,7 @@
  * This is only a minimal backend to get started.
  */
 
-import { Logger, ValidationPipe } from '@nestjs/common';
+import { Logger, StandardSchemaValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app/app.module';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
@@ -33,7 +33,8 @@ async function bootstrap() {
 
   const port = process.env.PORT_BACKEND || process.env.PORT || (process.env.CMUX_PORT ? Number(process.env.CMUX_PORT) + 1 : 3001);
 
-  app.useGlobalPipes(new ValidationPipe());
+  // Validates every parameter that declares a `{ schema }` (zod, via Standard Schema).
+  app.useGlobalPipes(new StandardSchemaValidationPipe());
 
   await app.listen(port);
   Logger.log(

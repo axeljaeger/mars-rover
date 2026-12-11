@@ -31,6 +31,15 @@ nav {
         outline: none;
         width: auto;
     }
+    input[aria-invalid='true'] {
+        text-decoration: underline wavy #d92f3a;
+    }
+
+    .field-error {
+        font-size: 0.85rem;
+        color: #ffb7b7;
+    }
+
     input:focus {
         background-color: #333333;
     }

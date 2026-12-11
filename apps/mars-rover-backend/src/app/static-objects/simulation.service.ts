@@ -4,7 +4,7 @@ import { Model } from 'mongoose';
 import { StaticObjects, Node, Edge } from './schemas/static-objects.schema';
 import { Subject, Observable } from 'rxjs';
 import { toStaticObjectsDto } from './static-objects.mapper';
-import { StaticObjectsDto } from './dto/static-objects.dto';
+import type { StaticObjectsDto } from '@mars-rover/mars-rover-shared';
 
 class SimulationInstance {
   private updateInterval: NodeJS.Timeout | null = null;

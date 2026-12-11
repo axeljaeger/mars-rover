@@ -37,6 +37,12 @@ Useful URLs:
 - `pnpm storybook`: run frontend Storybook.
 - `pnpm generate:api`: regenerate `libs/mars-rover-api` from the running backend OpenAPI spec.
 
+## API Contract & Validation
+
+- Request/response contracts are zod schemas in `libs/mars-rover-shared/src/lib/static-objects.schemas.ts`. Do not add class-validator DTOs.
+- Backend: pass the schema to the parameter decorator (`@Body({ schema })`, `@Param('id', { schema })`); the global `StandardSchemaValidationPipe` validates it. Document responses with `@ApiOkResponse({ standardSchema })`. `.meta({ id })` names the OpenAPI component.
+- Frontend: reuse the same schema in signal forms with `validateStandardSchema()`.
+
 ## API Client Workflow
 
 When backend DTOs/controllers change:

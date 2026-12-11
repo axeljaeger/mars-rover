@@ -1,4 +1,4 @@
-import { StaticObjectsDto } from './dto/static-objects.dto';
+import type { StaticObjectsDto } from '@mars-rover/mars-rover-shared';
 import { StaticObjectsDocument } from './schemas/static-objects.schema';
 
 export function toStaticObjectsDto(m: StaticObjectsDocument): StaticObjectsDto {
