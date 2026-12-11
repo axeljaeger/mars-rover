@@ -22,7 +22,7 @@ import {
   type StaticObjectsDto,
 } from '@mars-rover/mars-rover-shared';
 import { StaticObjectsService } from './static-objects.service';
-import { SimulationService } from './simulation.service';
+import { SimulationService } from './simulation/simulation.service';
 
 /**
  * Validation happens in the global `StandardSchemaValidationPipe` (see main.ts):
@@ -58,7 +58,7 @@ export class StaticObjectsController {
 
   @Get(':id')
   @ApiOkResponse({ description: 'Returns a single static objects document by ID', standardSchema: StaticObjectsSchema })
-  getStaticObject(@IdParam() id: string): Promise<StaticObjectsDto | null> {
+  getStaticObject(@IdParam() id: string): Promise<StaticObjectsDto> {
     return this.staticObjectsService.find(id);
   }
 
@@ -80,24 +80,15 @@ export class StaticObjectsController {
   @Get(':id/map')
   @ApiProduces('model/gltf-binary')
   @ApiOkResponse({ description: 'Static objects map as GLB', schema: { type: 'string', format: 'binary' } })
-  async getStaticObjectsMap(@IdParam() id: string, @Res() res: Response) {
-    const { info, stream } = await this.staticObjectsService.getStaticObjectsMap(id);
-    res.setHeader('Content-Type', 'model/gltf-binary');
-    res.setHeader('Content-Disposition', `inline; filename="${info.filename}"`);
-    stream.on('error', () => res.status(404).send('Not found'));
-    stream.pipe(res);
+  getStaticObjectsMap(@IdParam() id: string, @Res() res: Response) {
+    return this.sendAsset(id, 'map', 'model/gltf-binary', res);
   }
 
   @Get(':id/preview.svg')
   @ApiProduces('image/svg+xml')
   @ApiOkResponse({ description: 'Static objects preview as SVG', schema: { type: 'string', format: 'binary' } })
-  async getStaticObjectsPreview(@IdParam() id: string, @Res() res: Response) {
-    const { info, stream } = await this.staticObjectsService.getStaticObjectsPreview(id);
-    res.setHeader('Content-Type', 'image/svg+xml');
-    res.setHeader('Content-Disposition', `inline; filename="${info.filename}"`);
-    res.setHeader('Cache-Control', 'no-store');
-    stream.on('error', () => res.status(404).send('Not found'));
-    stream.pipe(res);
+  getStaticObjectsPreview(@IdParam() id: string, @Res() res: Response) {
+    return this.sendAsset(id, 'preview', 'image/svg+xml', res);
   }
 
   @Post(':id/node')
@@ -166,5 +157,14 @@ export class StaticObjectsController {
     @Body({ schema: DriveToNodeSchema }) body: DriveToNodeDto,
   ): Promise<void> {
     return this.simulationService.driveToNode(id, body.targetNodeId);
+  }
+
+  private async sendAsset(id: string, kind: 'map' | 'preview', contentType: string, res: Response) {
+    const { filename, stream } = await this.staticObjectsService.openAsset(id, kind);
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    stream.on('error', () => res.destroy());
+    stream.pipe(res);
   }
 }

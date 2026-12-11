@@ -1,35 +1,29 @@
-import { Injectable, inject, PLATFORM_ID } from '@angular/core';
-import { isPlatformServer } from '@angular/common';
-import { REQUEST } from '@angular/core';
+import { inject, Injectable, REQUEST } from '@angular/core';
 
-// Looks like this can be a pure function
+/**
+ * Options for the generated API client.
+ *
+ * In the browser the API is same-origin (`/api`, proxied in dev). During SSR
+ * there is no origin, so requests go to the host of the incoming request and
+ * forward its cookies.
+ */
 @Injectable({ providedIn: 'root' })
 export class ApiOptionsService {
-  private readonly req = inject<Request | null>(REQUEST, { optional: true });
-  private readonly platformId = inject(PLATFORM_ID);
+  private readonly request = inject(REQUEST, { optional: true });
 
-  get options() {
-    // Browser
-    if (!isPlatformServer(this.platformId) || !this.req) {
+  get options(): { baseUrl: string; headers?: Record<string, string> } {
+    if (!this.request) {
       return { baseUrl: '' };
     }
 
-    // Server (Web Request API)
-    const h = this.req.headers;
-
-    const proto =
-      h.get('x-forwarded-proto') ??
-      (new URL(this.req.url).protocol.replace(':', '') || 'http');
-
-    const host =
-      h.get('x-forwarded-host') ??
-      h.get('host') ??
-      new URL(this.req.url).host;
-
-    const cookie = h.get('cookie') ?? '';
+    const headers = this.request.headers;
+    const url = new URL(this.request.url);
+    const proto = headers.get('x-forwarded-proto') ?? url.protocol.replace(':', '');
+    const host = headers.get('x-forwarded-host') ?? headers.get('host') ?? url.host;
+    const cookie = headers.get('cookie');
 
     return {
-      baseUrl: `${proto}://${host}/api`,
+      baseUrl: `${proto}://${host}`,
       headers: cookie ? { cookie } : undefined,
     };
   }

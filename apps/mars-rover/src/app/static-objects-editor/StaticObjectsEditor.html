@@ -1,10 +1,9 @@
 @defer (on viewport) {
   <canvas
-    #canvasRef
     staticObjectsEditorCanvas
     [staticObjectsId]="staticObjectsId()"
-    (selectionToolbarPosition)="updateSelectionToolbarPosition($event)"
-    (selectedElement)="updateSelectedElement($event)"
+    (selectionToolbarPosition)="selectionToolbarPosition.set($event)"
+    (selectedElement)="selection.set($event)"
   ></canvas>
 } @placeholder {
   <div class="loading"></div>
@@ -15,8 +14,7 @@
     [style.left.px]="toolbarPos.left"
     [style.top.px]="toolbarPos.top"
   >
-    <button type="button" class="toolbar-action">Edit</button>
-    <button type="button" class="toolbar-action danger" (click)="deleteSelectedElement()">Delete</button>
+    <button type="button" class="toolbar-action danger" (click)="deleteSelection()">Delete</button>
   </div>
 }
 <nav>

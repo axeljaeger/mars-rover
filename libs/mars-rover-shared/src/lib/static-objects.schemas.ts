@@ -113,3 +113,22 @@ export type RenameStaticObjectsDto = z.infer<typeof RenameStaticObjectsSchema>;
 export type CreateNodeDto = z.infer<typeof CreateNodeSchema>;
 export type CreateEdgeDto = z.infer<typeof CreateEdgeSchema>;
 export type DriveToNodeDto = z.infer<typeof DriveToNodeSchema>;
+
+// ---------------------------------------------------------------------------
+// Simulation stream (Server-Sent Events payload)
+// ---------------------------------------------------------------------------
+
+export const VehiclePositionEventSchema = z.object({
+  type: z.literal('vehicle-position'),
+  staticObjectsId: z.string(),
+  x: CoordinateSchema,
+  y: CoordinateSchema,
+  /** Heading in radians, measured from the +x axis. */
+  angle: z.number(),
+  currentNodeId: z.string().nullable(),
+  targetNodeId: z.string().nullable(),
+  /** Remaining stableIndices to drive through. */
+  path: z.array(z.string()),
+});
+
+export type VehiclePositionEvent = z.infer<typeof VehiclePositionEventSchema>;

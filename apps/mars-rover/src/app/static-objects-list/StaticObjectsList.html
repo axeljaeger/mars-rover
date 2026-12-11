@@ -5,7 +5,7 @@
 }
 <main>
 <h1>mars rover</h1>
-<button class="big" [routerLink]="['/new']">Create</button>
+<button type="button" class="big" (click)="create()">Create</button>
 
 @if (staticObjectsList.error()) {
   <p class="load-error" role="alert">Could not load maps.</p>
@@ -15,10 +15,10 @@
     <li>
       <app-static-objects-tile
         [staticObjects]="item"
-        [previewSvgUrl]="'/api/static-objects/' + item.id + '/preview.svg'"
-        (deleteRequested)="deleteStaticObjects($event)"
-        (startRequested)="startSimulation($event)"
-        (stopRequested)="stopSimulation($event)"
+        [previewSvgUrl]="previewUrl(item.id)"
+        (deleteRequested)="delete($event)"
+        (startRequested)="start($event)"
+        (stopRequested)="stop($event)"
       />
     </li>
   }

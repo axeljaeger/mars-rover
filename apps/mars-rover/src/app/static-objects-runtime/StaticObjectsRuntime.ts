@@ -1,9 +1,12 @@
-import { Component, inject, input, signal, type OnInit, type OnDestroy, viewChild } from '@angular/core';
+import { Component, DestroyRef, inject, input, PLATFORM_ID, signal, type OnInit } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
 import { Router } from '@angular/router';
-import { injectStaticObjectsResource } from '../static-objects/static-objects.resources';
-import { ApiOptionsService } from '../api-options.service';
-import { StaticObjectsRuntimeCanvas } from './StaticObjectsRuntimeCanvas';
+import { VehiclePositionEventSchema, type VehiclePositionEvent } from '@mars-rover/mars-rover-shared';
 import { staticObjectsControllerDriveToNode } from '@mars-rover-api';
+import { ApiOptionsService } from '../api-options.service';
+import { injectStaticObjectsResource } from '../static-objects/static-objects.resources';
+import { simulationStreamUrl } from '../static-objects/static-objects.urls';
+import { StaticObjectsRuntimeCanvas } from './StaticObjectsRuntimeCanvas';
 
 @Component({
   selector: 'app-static-objects-runtime',
@@ -11,76 +14,41 @@ import { staticObjectsControllerDriveToNode } from '@mars-rover-api';
   templateUrl: './StaticObjectsRuntime.html',
   styleUrl: './StaticObjectsRuntime.css',
 })
-export class StaticObjectsRuntime implements OnInit, OnDestroy {
+export class StaticObjectsRuntime implements OnInit {
   readonly staticObjectsId = input.required<string>();
 
   /** Map document, loaded by the route resource while the route activates. */
   protected readonly staticObjects = injectStaticObjectsResource();
-  private router = inject(Router);
-  private optionsService = inject(ApiOptionsService);
+  /** Latest vehicle state from the simulation stream. */
+  protected readonly vehicle = signal<VehiclePositionEvent | null>(null);
 
-  private eventSource: EventSource | null = null;
-  
-  protected vehiclePosition = signal<{ x: number; y: number; angle: number } | null>(null);
-  protected targetNodeId = signal<string | null>(null);
-
-  private runtimeCanvas = viewChild.required(StaticObjectsRuntimeCanvas);
+  private readonly router = inject(Router);
+  private readonly api = inject(ApiOptionsService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
   ngOnInit(): void {
-    // Connect to Live SSE Stream for vehicle updates
-    const streamUrl = `/api/static-objects/${this.staticObjectsId()}/simulation/stream`;
-    console.log('Connecting to simulation stream:', streamUrl);
-    
-    this.eventSource = new EventSource(streamUrl);
+    if (!this.isBrowser) return;
 
-    this.eventSource.onmessage = (event) => {
-      try {
-        const payload = JSON.parse(event.data);
-        if (payload.type === 'vehicle-position') {
-          this.vehiclePosition.set({
-            x: payload.x,
-            y: payload.y,
-            angle: payload.angle
-          });
-          this.targetNodeId.set(payload.targetNodeId);
-          this.runtimeCanvas().highlightNode(payload.targetNodeId);
-        }
-      } catch (err) {
-        console.error('Failed to parse simulation SSE stream payload:', err);
-      }
+    const events = new EventSource(simulationStreamUrl(this.staticObjectsId()));
+    events.onmessage = ({ data }) => {
+      // The payload contract is shared with the backend; never trust the wire blindly.
+      const parsed = VehiclePositionEventSchema.safeParse(JSON.parse(data));
+      if (parsed.success) this.vehicle.set(parsed.data);
     };
-
-    this.eventSource.onerror = (err) => {
-      console.error('SSE connection error:', err);
-    };
+    this.destroyRef.onDestroy(() => events.close());
   }
 
-  async onNodeSelected(nodeId: string) {
-    console.log('Selected target node for vehicle:', nodeId);
-    try {
-      await staticObjectsControllerDriveToNode({
-        ...this.optionsService.options,
-        path: {
-          id: this.staticObjectsId()
-        },
-        body: {
-          targetNodeId: nodeId
-        }
-      });
-      this.runtimeCanvas().highlightNode(nodeId);
-    } catch (err) {
-      console.error('Failed to command vehicle drive:', err);
-    }
+  protected async driveTo(targetNodeId: string) {
+    await staticObjectsControllerDriveToNode({
+      ...this.api.options,
+      path: { id: this.staticObjectsId() },
+      body: { targetNodeId },
+      throwOnError: true,
+    });
   }
 
-  closeRuntime(): void {
-    this.router.navigate(['/maps']);
-  }
-
-  ngOnDestroy(): void {
-    if (this.eventSource) {
-      this.eventSource.close();
-      this.eventSource = null;
-    }
+  protected close() {
+    return this.router.navigate(['/maps']);
   }
 }

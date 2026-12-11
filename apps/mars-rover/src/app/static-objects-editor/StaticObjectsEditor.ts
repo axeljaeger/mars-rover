@@ -3,8 +3,7 @@ import { debounce, FormField, form, submit, validateStandardSchema } from '@angu
 import { RenameStaticObjectsSchema, type RenameStaticObjectsDto } from '@mars-rover/mars-rover-shared';
 import { Router, RouterLink } from '@angular/router';
 
-import '@babylonjs/loaders/glTF';
-import { StaticObjectsEditorCanvas } from '../static-objects-editor-canvas/StaticObjectsEditorCanvas';
+import { StaticObjectsEditorCanvas, type MapSelection } from '../static-objects-editor-canvas/StaticObjectsEditorCanvas';
 import { StaticObjectsEditorStore } from './StaticObjectsEditorStore';
 import { ToolbarComponent } from '../toolbar/toolbar.component';
 
@@ -20,9 +19,8 @@ export class StaticObjectsEditor {
   private readonly router = inject(Router);
   readonly staticObjectsId = input.required<string>();
 
-  protected selectedStableIndex = signal<string | null>(null);
-  protected selectedType = signal<'node' | 'edge' | null>(null);
-  protected selectionToolbarPosition = signal<{ left: number; top: number } | null>(null);
+  protected readonly selection = signal<MapSelection | null>(null);
+  protected readonly selectionToolbarPosition = signal<{ left: number; top: number } | null>(null);
   protected readonly staticObjects = this.store.staticObjects;
 
   /**
@@ -53,43 +51,20 @@ export class StaticObjectsEditor {
     this.renameForm().reset();
   }
 
-  updateSelectionToolbarPosition(position: { left: number; top: number } | null) {
-    this.selectionToolbarPosition.set(position);
-  }
-
-  updateSelectedElement(selection: { stableIndex: string; type: 'node' | 'edge' } | null) {
-    if (selection) {
-      this.selectedStableIndex.set(selection.stableIndex);
-      this.selectedType.set(selection.type);
+  protected async deleteSelection() {
+    const selection = this.selection();
+    if (!selection) return;
+    if (selection.type === 'node') {
+      await this.store.deleteNode(selection.stableIndex);
     } else {
-      this.selectedStableIndex.set(null);
-      this.selectedType.set(null);
+      await this.store.deleteEdge(selection.stableIndex);
     }
+    this.selection.set(null);
+    this.selectionToolbarPosition.set(null);
   }
 
-  async deleteSelectedElement() {
-    const stableIndex = this.selectedStableIndex();
-    const type = this.selectedType();
-    if (!stableIndex || !type) {
-      return;
-    }
-
-    try {
-      if (type === 'node') {
-        await this.store.deleteNode(stableIndex);
-      } else {
-        await this.store.deleteEdge(stableIndex);
-      }
-      this.selectedStableIndex.set(null);
-      this.selectedType.set(null);
-      this.selectionToolbarPosition.set(null);
-    } catch (error) {
-      console.error('Delete failed:', error);
-    }
-  }
-
-  async startSimulation() {
+  protected async startSimulation() {
     await this.store.startSimulation();
-    this.router.navigate(['/runtime', this.staticObjectsId()]);
+    await this.router.navigate(['/runtime', this.staticObjectsId()]);
   }
 }

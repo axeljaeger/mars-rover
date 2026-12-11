@@ -1,506 +1,194 @@
-import { Directive, effect, ElementRef, inject, input, output, signal, type OnDestroy, type OnInit } from '@angular/core';
+import { Directive, effect, ElementRef, inject, input, output, untracked, type OnDestroy } from '@angular/core';
 
-import { Scene } from '@babylonjs/core/scene';
-import { Engine } from '@babylonjs/core/Engines/engine';
-import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
-import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { ArcRotateCamera } from '@babylonjs/core/Cameras/arcRotateCamera';
+import { PointerEventTypes } from '@babylonjs/core/Events/pointerEvents';
+import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
-import { ImportMeshAsync } from '@babylonjs/core/Loading/sceneLoader';
-
-import "@babylonjs/core/Animations/animatable";
+import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
 import '@babylonjs/core/Culling/ray';
 
-import { PointerEventTypes, type PointerInfo } from '@babylonjs/core/Events/pointerEvents';
-import { StaticObjectsEditorStore } from '../static-objects-editor/StaticObjectsEditorStore';
-import { fetchIndexMaps } from '../static-objects/index-maps';
-import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
-import { Mesh } from '@babylonjs/core/Meshes/mesh';
-import { ActionManager } from '@babylonjs/core/Actions/actionManager';
-import { ExecuteCodeAction } from '@babylonjs/core/Actions/directActions';
-import { StaticObjectsMapGltfNames } from '@mars-rover/mars-rover-shared';
+import { StaticObjectsEditorStore, type ToolMode } from '../static-objects-editor/StaticObjectsEditorStore';
+import { createRenderLoop } from '../babylon/render-loop';
+import { loadMapMeshes, WHITE, type MapElementType, type MapMeshes, type Rgba } from '../babylon/map-meshes';
 
+export interface MapSelection {
+  stableIndex: string;
+  type: MapElementType;
+}
 
-export const makePushableAsyncGenerator = <T>() => {
-  const queue: T[] = [];
-  let done = false;
-  let failure: Error | null = null;
+const HOVER: Rgba = [0, 1, 0, 1];
+const SELECTED: Rgba = [0, 0.55, 1, 1];
 
-  type Wait = ReturnType<typeof Promise.withResolvers<void>>;
-  let wait: Wait | null = null;
-
-  const ensureWait = () => (wait ??= Promise.withResolvers<void>());
-  const clearWait = () => {
-    wait = null;
-  };
-
-  const wake = () => {
-    if (wait) {
-      wait.resolve();
-      clearWait();
-    }
-  };
-
-  const failWait = (err: Error) => {
-    if (wait) {
-      wait.reject(err);
-      clearWait();
-    }
-  };
-
-  const push = (value: T) => {
-    if (done) throw new Error("Cannot push after close()");
-    if (failure) throw failure;
-
-    queue.push(value);
-    wake();
-  };
-
-  const close = () => {
-    if (done) return;
-    done = true;
-    wake();
-  };
-
-  const error = (err: unknown) => {
-    if (done) return;
-    failure = err instanceof Error ? err : new Error(String(err));
-    failWait(failure);
-  };
-
-  const iterable = (async function* (): AsyncGenerator<T, void, void> {
-    try {
-      while (true) {
-        while (queue.length) {
-          yield queue.shift()!;
-        }
-
-        if (failure) throw failure;
-        if (done) return;
-
-        await ensureWait().promise;
-      }
-    } finally {
-      done = true;
-      queue.length = 0;
-      clearWait();
-    }
-  })();
-
-  return { iterable, push, close, error };
-};
-
-
+/**
+ * Babylon.js view of the map editor. Reads the tool mode and map from the
+ * editor store; pointer input is dispatched to the active tool.
+ *
+ * Map (x, y) is rendered at world (-x, 0, y).
+ */
 @Directive({
-  /* eslint-disable-next-line @angular-eslint/directive-selector */
-  selector: 'canvas[staticObjectsEditorCanvas]'
+  // eslint-disable-next-line @angular-eslint/directive-selector
+  selector: 'canvas[staticObjectsEditorCanvas]',
 })
-export class StaticObjectsEditorCanvas implements OnInit, OnDestroy {
+export class StaticObjectsEditorCanvas implements OnDestroy {
   readonly staticObjectsId = input.required<string>();
   readonly selectionToolbarPosition = output<{ left: number; top: number } | null>();
-  readonly selectedElement = output<{ stableIndex: string; type: 'node' | 'edge' } | null>();
-  private hostRef = inject(ElementRef);
-  private store = inject(StaticObjectsEditorStore);
-  private scene: Scene | null = null;
+  readonly selectedElement = output<MapSelection | null>();
 
-  private rootMesh: Mesh | null = null;
-  private nodeMesh: Mesh | null = null;
-  private edgeMesh: Mesh | null = null;
+  private readonly store = inject(StaticObjectsEditorStore);
+  private readonly canvas: HTMLCanvasElement = inject(ElementRef).nativeElement;
+  private readonly view = createRenderLoop(this.canvas);
+  private readonly material = new StandardMaterial('map', this.view.scene);
 
-  private mapMaterial: StandardMaterial | null = null;
-  private mapRevision = 0;
-
-  private nodeThinToStable = new Map<number, string>();
-  private nodeStableToThin = new Map<string, number>();
-  private edgeThinToStable = new Map<number, string>();
-  private edgeStableToThin = new Map<string, number>();
-
-  protected hovered = signal<Set<string>>(new Set<string>([]));
-  protected hoveredType = signal<'node' | 'edge' | null>(null);
-  protected selected = signal<Set<string>>(new Set<string>([]));
-  protected selectedType = signal<'node' | 'edge' | null>(null);
-
-  toolStateMachine = effect(async () => {
-    const mode = this.store.toolMode();
-    console.log('Tool mode in canvas effect: ', mode);
-    switch (mode) {
-      case 'select':
-        this.activeEventConsumer?.close();
-        this.activeEventConsumer = null;
-        break;
-      case 'add':
-        this.activeEventConsumer?.close();
-        this.activeEventConsumer = null;
-        await this.addNodeTool();
-        break;
-      case 'edge':
-        this.activeEventConsumer?.close();
-        this.activeEventConsumer = null;
-        await this.addEdgeTool();
-        break;
-    }
-  });
+  private map: MapMeshes | null = null;
+  private hovered: MapSelection | null = null;
+  private selected: MapSelection | null = null;
+  private selectedPoint: Vector3 | null = null;
+  private activeTool: ToolMode | null = null;
+  /** First node picked by the edge tool. */
+  private edgeSource: string | null = null;
 
   /** Re-import the GLB whenever the route resource delivers a new version of the map. */
-  reloadStateMachine = effect(async () => {
-    if (!this.store.staticObjects()) return;
-    await this.reloadMapMesh();
+  private readonly reloadOnChange = effect(() => {
+    if (this.store.staticObjects()) void untracked(() => this.reloadMap());
   });
 
-  private engine = new Engine(this.hostRef.nativeElement, true);
-  private resizeRequired = true;
-  private resizeObserver = new ResizeObserver(() => this.resizeRequired = true);
-  private actionManager: ActionManager | null = null;
-  
-  private nodeColorBuffer: Float32Array | null = null;
-  private edgeColorBuffer: Float32Array | null = null;
+  private readonly resetOnToolChange = effect(() => {
+    const tool = this.store.toolMode();
+    untracked(() => this.syncTool(tool));
+  });
 
-  private readonly defaultColor = [1, 1, 1, 1] as const;
-  private readonly hoverColor = [0, 1, 0, 1] as const;
-  private readonly selectedColor = [0, 0.55, 1, 1] as const;
-  private selectedWorldPoint: Vector3 | null = null;
-
-  private setInstanceColor(type: 'node' | 'edge', index: number, color: readonly [number, number, number, number]) {
-    const buffer = type === 'node' ? this.nodeColorBuffer : this.edgeColorBuffer;
-    const mesh = type === 'node' ? this.nodeMesh : this.edgeMesh;
-    if (!buffer || !mesh) {
-      return;
-    }
-
-    buffer.set(color, index * 4);
-    mesh.thinInstanceBufferUpdated('color');
-  }
-
-  private refreshInstanceColor(stableIndex: string, type: 'node' | 'edge') {
-    const index = type === 'node'
-      ? this.nodeStableToThin.get(stableIndex)
-      : this.edgeStableToThin.get(stableIndex);
-
-    if (index === undefined) {
-      return;
-    }
-
-    if (this.selected().has(stableIndex)) {
-      this.setInstanceColor(type, index, this.selectedColor);
-      return;
-    }
-
-    if (this.hovered().has(stableIndex)) {
-      this.setInstanceColor(type, index, this.hoverColor);
-      return;
-    }
-
-    this.setInstanceColor(type, index, this.defaultColor);
-  }
-
-  private updateSelectionToolbarPosition() {
-    if (!this.scene || !this.selectedWorldPoint) {
-      this.selectionToolbarPosition.emit(null);
-      return;
-    }
-
-    const camera = this.scene.activeCamera;
-    if (!camera) {
-      this.selectionToolbarPosition.emit(null);
-      return;
-    }
-
-    const globalViewport = camera.viewport.toGlobal(this.engine.getRenderWidth(), this.engine.getRenderHeight());
-    const projectedPoint = Vector3.Project(
-      this.selectedWorldPoint,
-      Matrix.IdentityReadOnly,
-      this.scene.getTransformMatrix(),
-      globalViewport
-    );
-
-    if (projectedPoint.z < 0 || projectedPoint.z > 1) {
-      this.selectionToolbarPosition.emit(null);
-      return;
-    }
-
-    this.selectionToolbarPosition.emit({
-      left: projectedPoint.x,
-      top: projectedPoint.y,
-    });
-  }
-
-  private getTypeFromMesh(mesh: any): 'node' | 'edge' | null {
-    if (!mesh) return null;
-    if (mesh.name === StaticObjectsMapGltfNames.nodeNode) return 'node';
-    if (mesh.name === StaticObjectsMapGltfNames.edgeNode) return 'edge';
-    return null;
-  }
-
-  private async reloadMapMesh() {
-    if (!this.scene) {
-      return;
-    }
-
-    try {
-      const meshResult = await ImportMeshAsync(
-        `/api/static-objects/${this.staticObjectsId()}/map?rev=${this.mapRevision++}`,
-        this.scene,
-        { pluginExtension: '.glb' }
-      );
-
-      this.rootMesh?.dispose();
-      
-      if (this.nodeMesh) {
-        this.nodeMesh.actionManager = null;
-        this.nodeMesh.dispose();
-        this.nodeMesh = null;
-      }
-
-      if (this.edgeMesh) {
-        this.edgeMesh.actionManager = null;
-        this.edgeMesh.dispose();
-        this.edgeMesh = null;
-      }
-
-      this.rootMesh = meshResult.meshes.find(mesh => mesh.name === StaticObjectsMapGltfNames.root) as Mesh;
-
-      // Setup Node Mesh
-      this.nodeMesh = meshResult.meshes.find(mesh => mesh.name === StaticObjectsMapGltfNames.nodeNode) as Mesh;
-      if (this.nodeMesh) {
-        this.nodeMesh.isPickable = true;
-        this.nodeMesh.thinInstanceEnablePicking = true;
-        this.nodeMesh.actionManager = this.actionManager;
-        this.nodeMesh.material = this.mapMaterial;
-
-        const colorBufferSize = this.nodeMesh.thinInstanceCount * 4;
-        this.nodeColorBuffer = new Float32Array(colorBufferSize);
-        for (let i = 0; i < this.nodeMesh.thinInstanceCount; i++) {
-          this.nodeColorBuffer.set([1, 1, 1, 1], i * 4);
-        }
-        this.nodeMesh.thinInstanceSetBuffer('color', this.nodeColorBuffer, 4, false);
-      }
-
-      // Setup Edge Mesh
-      this.edgeMesh = meshResult.meshes.find(mesh => mesh.name === StaticObjectsMapGltfNames.edgeNode) as Mesh;
-      if (this.edgeMesh) {
-        this.edgeMesh.isPickable = true;
-        this.edgeMesh.thinInstanceEnablePicking = true;
-        this.edgeMesh.actionManager = this.actionManager;
-        this.edgeMesh.material = this.mapMaterial;
-
-        const colorBufferSize = this.edgeMesh.thinInstanceCount * 4;
-        this.edgeColorBuffer = new Float32Array(colorBufferSize);
-        for (let i = 0; i < this.edgeMesh.thinInstanceCount; i++) {
-          this.edgeColorBuffer.set([1, 1, 1, 1], i * 4);
-        }
-        this.edgeMesh.thinInstanceSetBuffer('color', this.edgeColorBuffer, 4, false);
-      }
-
-      const indexMaps = await fetchIndexMaps(this.staticObjectsId());
-      this.nodeThinToStable = indexMaps.nodes.thinToStable;
-      this.nodeStableToThin = indexMaps.nodes.stableToThin;
-      this.edgeThinToStable = indexMaps.edges.thinToStable;
-      this.edgeStableToThin = indexMaps.edges.stableToThin;
-
-      this.hovered.set(new Set<string>());
-      this.hoveredType.set(null);
-      this.selected.set(new Set<string>());
-      this.selectedType.set(null);
-      this.selectedWorldPoint = null;
-      this.selectionToolbarPosition.emit(null);
-      this.selectedElement.emit(null);
-    } catch (err) {
-      console.error('Error while reloading mesh:', err);
-    }
-  }
-
-  async ngOnInit() {
-    const scene = new Scene(this.engine);
-    this.scene = scene;
+  constructor() {
+    const { scene } = this.view;
     scene.clearColor.set(0.25, 0.12, 0.08, 1);
+    this.material.backFaceCulling = false;
 
-    new HemisphericLight('light1', new Vector3(0, 1, 0), scene);
-    const camera = new ArcRotateCamera('camera1', -Math.PI / 2, Math.PI / 3, 16, Vector3.Zero(), scene);
+    new HemisphericLight('light', new Vector3(0, 1, 0), scene);
+    const camera = new ArcRotateCamera('camera', -Math.PI / 2, Math.PI / 3, 16, Vector3.Zero(), scene);
     camera.lowerRadiusLimit = 4;
     camera.upperRadiusLimit = 40;
     camera.wheelDeltaPercentage = 0.01;
-    camera.attachControl(this.hostRef.nativeElement, true);
+    camera.attachControl(this.canvas, true);
 
-    const ground = CreateGround("ground", { width: 6, height: 6 }, scene);
-    ground.isPickable = true;
-
-    const groundMaterial = new StandardMaterial("groundMaterial", scene);
+    const ground = CreateGround('ground', { width: 6, height: 6 }, scene);
+    const groundMaterial = new StandardMaterial('ground', scene);
     groundMaterial.diffuseColor.set(0.3, 0.25, 0.15);
     ground.material = groundMaterial;
 
-    this.actionManager = new ActionManager(scene);
-    this.actionManager.disposeWhenUnowned = false;
-
-    const actions = [
-      new ExecuteCodeAction(
-        { trigger: ActionManager.OnPointerOverTrigger },
-        (event) => {
-          const pickResult = event?.additionalData?.pickResult;
-          const type = this.getTypeFromMesh(pickResult?.pickedMesh);
-          const thinIndex = pickResult?.thinInstanceIndex;
-          if (type && thinIndex !== undefined) {
-            const stableIndex = type === 'node'
-              ? this.nodeThinToStable.get(thinIndex)
-              : this.edgeThinToStable.get(thinIndex);
-
-            if (stableIndex) {
-              this.hovered.set(new Set([stableIndex]));
-              this.hoveredType.set(type);
-              this.refreshInstanceColor(stableIndex, type);
-            }
-          }
-        }
-      ),
-      new ExecuteCodeAction(
-        { trigger: ActionManager.OnPointerOutTrigger },
-        () => {
-          const stableIndex = Array.from(this.hovered())[0];
-          const type = this.hoveredType();
-          if (stableIndex !== undefined && type) {
-            this.hovered.set(new Set([]));
-            this.hoveredType.set(null);
-            this.refreshInstanceColor(stableIndex, type);
-          }
-        }
-      )
-    ];
-    actions.forEach(action => this.actionManager?.registerAction(action));
-
-    this.mapMaterial = new StandardMaterial('loadedMaterial', this.scene);
-    this.mapMaterial.cullBackFaces = false;
-    this.mapMaterial.backFaceCulling = false;
-
-    this.engine.runRenderLoop(() => {
-      if (this.resizeRequired) {
-        this.engine?.resize(true);
-        this.resizeRequired = false;
-      }
-      scene.render();
+    scene.onPointerObservable.add((info) => {
+      if (info.type === PointerEventTypes.POINTERMOVE) this.hover();
+      if (info.type === PointerEventTypes.POINTERDOWN && info.event.button === 0) void this.handleClick();
     });
+    camera.onViewMatrixChangedObservable.add(() => this.emitToolbarPosition());
+  }
 
-    this.resizeObserver.observe(this.hostRef.nativeElement);
+  /**
+   * Drops tool-local state when the tool changes. Also called on click, because
+   * the effect above may run only after a click that follows the switch immediately.
+   */
+  private syncTool(tool: ToolMode) {
+    if (tool === this.activeTool) return;
+    this.activeTool = tool;
+    this.edgeSource = null;
+    this.select(null);
+  }
 
-    scene.onPointerObservable.add((pointerInfo) => {
-      if (pointerInfo.type === PointerEventTypes.POINTERDOWN && (pointerInfo.event.button === 0)) {
-        if (this.activeEventConsumer) {
-          this.activeEventConsumer.push(pointerInfo);
+  private async handleClick() {
+    const tool = this.store.toolMode();
+    this.syncTool(tool);
+    const pick = this.view.scene.pick(this.view.scene.pointerX, this.view.scene.pointerY);
+    const hit = this.hitAt(pick.pickedMesh, pick.thinInstanceIndex);
+
+    switch (tool) {
+      case 'select':
+        this.selectedPoint = pick.pickedPoint?.clone() ?? null;
+        this.select(hit);
+        break;
+      case 'add':
+        if (pick.pickedMesh?.name === 'ground' && pick.pickedPoint) {
+          await this.store.addNode(-pick.pickedPoint.x, pick.pickedPoint.z);
+        }
+        break;
+      case 'edge':
+        if (hit?.type !== 'node') {
+          this.edgeSource = null;
+          this.select(null);
+        } else if (!this.edgeSource) {
+          this.edgeSource = hit.stableIndex;
+          this.select(hit);
         } else {
-          this.selectTool(pointerInfo);
+          const from = this.edgeSource;
+          this.edgeSource = null;
+          this.select(null);
+          if (from !== hit.stableIndex) await this.store.addEdge(from, hit.stableIndex);
         }
-      }
-    });
+        break;
+    }
   }
 
-  activeEventConsumer: ReturnType<typeof makePushableAsyncGenerator<PointerInfo>> | null = null;
-
-  queryPicks() {
-    this.activeEventConsumer = makePushableAsyncGenerator<PointerInfo>();
-    return this.activeEventConsumer.iterable;
+  private hitAt(mesh: AbstractMesh | null, thinInstanceIndex: number | undefined): MapSelection | null {
+    const type = this.map?.typeOf(mesh) ?? null;
+    const stableIndex = type ? this.map?.layer(type)?.stableIndexAt(thinInstanceIndex) : undefined;
+    return type && stableIndex ? { type, stableIndex } : null;
   }
 
-  selectTool(pointerInfo: PointerInfo) {
-    const pickInfo = pointerInfo.pickInfo;
-    const type = this.getTypeFromMesh(pickInfo?.pickedMesh);
-    const thinIndex = pickInfo?.thinInstanceIndex;
-    const stableIndex = (type && thinIndex !== undefined)
-      ? (type === 'node' ? this.nodeThinToStable.get(thinIndex) : this.edgeThinToStable.get(thinIndex))
-      : undefined;
+  private hover() {
+    const pick = this.view.scene.pick(this.view.scene.pointerX, this.view.scene.pointerY);
+    const hit = this.hitAt(pick.pickedMesh, pick.thinInstanceIndex);
+    if (hit?.stableIndex === this.hovered?.stableIndex) return;
+    const previous = this.hovered;
+    this.hovered = hit;
+    this.paint(previous);
+    this.paint(hit);
+  }
 
-    const previousSelection = Array.from(this.selected());
-    const previousType = this.selectedType();
+  private select(selection: MapSelection | null) {
+    const previous = this.selected;
+    this.selected = selection;
+    this.paint(previous);
+    this.paint(selection);
+    this.selectedElement.emit(selection);
+    this.emitToolbarPosition();
+  }
 
-    if (!stableIndex || !type) {
-      this.selected.set(new Set<string>());
-      this.selectedType.set(null);
-      this.selectedWorldPoint = null;
-      if (previousType && previousSelection.length > 0) {
-        for (const selectedIndex of previousSelection) {
-          this.refreshInstanceColor(selectedIndex, previousType);
-        }
-      }
+  private paint(element: MapSelection | null) {
+    if (!element) return;
+    const color =
+      element.stableIndex === this.selected?.stableIndex
+        ? SELECTED
+        : element.stableIndex === this.hovered?.stableIndex
+          ? HOVER
+          : WHITE;
+    this.map?.layer(element.type)?.setColor(element.stableIndex, color);
+  }
+
+  /** Projects the picked point to screen space so the selection toolbar can follow it. */
+  private emitToolbarPosition() {
+    const { scene, engine } = this.view;
+    const camera = scene.activeCamera;
+    if (!this.selected || this.store.toolMode() !== 'select' || !this.selectedPoint || !camera) {
       this.selectionToolbarPosition.emit(null);
-      this.selectedElement.emit(null);
       return;
     }
-
-    this.selected.set(new Set<string>([stableIndex]));
-    this.selectedType.set(type);
-    this.selectedWorldPoint = pickInfo?.pickedPoint?.clone() ?? null;
-
-    if (previousType && previousSelection.length > 0) {
-      for (const selectedIndex of previousSelection) {
-        if (selectedIndex !== stableIndex || previousType !== type) {
-          this.refreshInstanceColor(selectedIndex, previousType);
-        }
-      }
-    }
-
-    this.refreshInstanceColor(stableIndex, type);
-    this.updateSelectionToolbarPosition();
-    this.selectedElement.emit({ stableIndex, type });
+    const viewport = camera.viewport.toGlobal(engine.getRenderWidth(), engine.getRenderHeight());
+    const p = Vector3.Project(this.selectedPoint, Matrix.IdentityReadOnly, scene.getTransformMatrix(), viewport);
+    this.selectionToolbarPosition.emit(p.z < 0 || p.z > 1 ? null : { left: p.x, top: p.y });
   }
 
-  async addNodeTool() {
+  private async reloadMap() {
     try {
-      for await (const event of this.queryPicks()) {
-        const pickedPoint = event.pickInfo?.pickedPoint;
-        if (pickedPoint && event.pickInfo?.pickedMesh?.name === 'ground') {
-          await this.store.addNode(-pickedPoint.x, pickedPoint.z);
-        }
-      }
-    } catch (err) {
-      console.error('Error in addNodeTool: ', err);
-    }
-  }
-
-  async addEdgeTool() {
-    try {
-      let sourceStableIndex: string | null = null;
-      for await (const event of this.queryPicks()) {
-        const pickedMesh = event.pickInfo?.pickedMesh;
-        const type = this.getTypeFromMesh(pickedMesh);
-        const thinIndex = event.pickInfo?.thinInstanceIndex;
-
-        if (type === 'node' && thinIndex !== undefined) {
-          const stableIndex = this.nodeThinToStable.get(thinIndex);
-          if (stableIndex) {
-            if (!sourceStableIndex) {
-              sourceStableIndex = stableIndex;
-              this.selected.set(new Set([stableIndex]));
-              this.refreshInstanceColor(stableIndex, 'node');
-            } else {
-              const targetStableIndex = stableIndex;
-              if (sourceStableIndex !== targetStableIndex) {
-                await this.store.addEdge(sourceStableIndex, targetStableIndex);
-              }
-              const prevSource = sourceStableIndex;
-              sourceStableIndex = null;
-              this.selected.set(new Set());
-              this.refreshInstanceColor(prevSource, 'node');
-            }
-          }
-        } else {
-          if (sourceStableIndex) {
-            const prevSource = sourceStableIndex;
-            sourceStableIndex = null;
-            this.selected.set(new Set());
-            this.refreshInstanceColor(prevSource, 'node');
-          }
-        }
-      }
-    } catch (err) {
-      console.error('Error in addEdgeTool: ', err);
+      const next = await loadMapMeshes(this.view.scene, this.staticObjectsId(), this.material);
+      this.map?.dispose();
+      this.map = next;
+      this.hovered = null;
+      this.select(null);
+    } catch (error) {
+      console.error('Could not load map', error);
     }
   }
 
   ngOnDestroy(): void {
-    this.rootMesh?.dispose();
-    this.nodeMesh?.dispose();
-    this.edgeMesh?.dispose();
-    this.mapMaterial?.dispose();
-    this.scene = null;
-    this.engine?.stopRenderLoop();
-    this.engine?.dispose();
-    this.resizeObserver.unobserve(this.hostRef.nativeElement);
+    this.view.dispose();
   }
 }

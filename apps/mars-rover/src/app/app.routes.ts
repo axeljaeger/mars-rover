@@ -1,6 +1,4 @@
 import type { Route } from '@angular/router';
-import { createDocumentGuard } from './guards/create-document.guard';
-import { EmptyRouteComponent } from './empty-route/EmptyRoute';
 import {
   staticObjectsListRouteResources,
   staticObjectsRouteResources,
@@ -25,11 +23,5 @@ export const appRoutes: Route[] = [
     loadComponent: () =>
       import('./static-objects-runtime/StaticObjectsRuntime').then((m) => m.StaticObjectsRuntime),
   },
-  {
-    path: 'operator',
-    loadComponent: () =>
-      import('./operator/Operator').then((m) => m.Operator),
-  },
-  { path: 'new', canActivate: [createDocumentGuard], component: EmptyRouteComponent },
   { path: '', redirectTo: '/maps', pathMatch: 'full' },
 ];

@@ -1,23 +1,13 @@
 import type { StaticObjectsDto } from '@mars-rover/mars-rover-shared';
-import { StaticObjectsDocument } from './schemas/static-objects.schema';
+import type { StaticObjectsDocument } from './schemas/static-objects.schema';
 
-export function toStaticObjectsDto(m: StaticObjectsDocument): StaticObjectsDto {
-  const id = (m.id ?? m._id)?.toString();
-
+/** Maps a Mongo document to the API contract, dropping Mongo internals (_id, __v). */
+export function toStaticObjectsDto(doc: StaticObjectsDocument): StaticObjectsDto {
   return {
-    id,
-    name: m.name,
-    nodes: (m.nodes ?? []).map(n => ({
-      stableIndex: n.stableIndex,
-      name: n.name,
-      x: n.x,
-      y: n.y,
-    })),
-    edges: (m.edges ?? []).map(e => ({
-      stableIndex: e.stableIndex,
-      from: e.from,
-      to: e.to,
-    })),
-    isRunning: !!m.isRunning,
+    id: doc._id.toString(),
+    name: doc.name,
+    nodes: doc.nodes.map(({ stableIndex, name, x, y }) => ({ stableIndex, name, x, y })),
+    edges: doc.edges.map(({ stableIndex, from, to }) => ({ stableIndex, from, to })),
+    isRunning: doc.isRunning,
   };
 }

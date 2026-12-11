@@ -50,7 +50,3 @@ export class StaticObjects {
 }
 
 export const StaticObjectsSchema = SchemaFactory.createForClass(StaticObjects);
-
-StaticObjectsSchema.virtual('id').get(function () {
-  return this._id.toString();
-});

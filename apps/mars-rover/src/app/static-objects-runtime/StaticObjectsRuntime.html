@@ -1,9 +1,9 @@
 <canvas
-  #canvasRef
   staticObjectsRuntimeCanvas
   [staticObjectsId]="staticObjectsId()"
-  [vehiclePosition]="vehiclePosition()"
-  (nodeSelected)="onNodeSelected($event)"
+  [vehicle]="vehicle()"
+  [targetNodeId]="vehicle()?.targetNodeId ?? null"
+  (nodeSelected)="driveTo($event)"
 ></canvas>
 
 <div class="simulation-status">
@@ -13,9 +13,9 @@
     @if (staticObjects.hasValue()) {
       <p class="map-name">{{ staticObjects.value()?.name }}</p>
     }
-    <p class="coords">X: {{ vehiclePosition()?.x?.toFixed(2) ?? '0.00' }}</p>
-    <p class="coords">Y: {{ vehiclePosition()?.y?.toFixed(2) ?? '0.00' }}</p>
-    @if (targetNodeId()) {
+    <p class="coords">X: {{ (vehicle()?.x ?? 0).toFixed(2) }}</p>
+    <p class="coords">Y: {{ (vehicle()?.y ?? 0).toFixed(2) }}</p>
+    @if (vehicle()?.targetNodeId) {
       <div class="target-badge heading">Heading to Node</div>
     } @else {
       <div class="target-badge idle">Idle</div>
@@ -23,6 +23,6 @@
   </div>
 </div>
 
-<button class="close-btn material-symbols-outlined" (click)="closeRuntime()" title="Close Simulation">
+<button type="button" class="close-btn material-symbols-outlined" (click)="close()" title="Close Simulation">
   close
 </button>
