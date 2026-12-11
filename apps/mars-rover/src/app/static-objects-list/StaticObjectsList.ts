@@ -1,56 +1,52 @@
 import { Component, inject } from '@angular/core';
-import { MarsBackground } from "../../mars-background/MarsBackground";
+import { Router } from '@angular/router';
 import {
+  staticObjectsControllerCreateStaticObjects,
   staticObjectsControllerDeleteStaticObjects,
   staticObjectsControllerStartSimulation,
-  staticObjectsControllerStopSimulation
+  staticObjectsControllerStopSimulation,
 } from '@mars-rover-api';
-import { Router, RouterLink } from '@angular/router';
+import { MarsBackground } from '../../mars-background/MarsBackground';
 import { ApiOptionsService } from '../api-options.service';
 import { StaticObjectsTile } from '../static-objects-tile/StaticObjectsTile';
 import { injectStaticObjectsListResource } from '../static-objects/static-objects.resources';
+import { staticObjectsPreviewUrl } from '../static-objects/static-objects.urls';
 
 @Component({
   selector: 'app-static-objects-list',
-  imports: [MarsBackground, RouterLink, StaticObjectsTile],
+  imports: [MarsBackground, StaticObjectsTile],
   templateUrl: './StaticObjectsList.html',
-  styleUrl: './StaticObjectsList.css'
+  styleUrl: './StaticObjectsList.css',
 })
-export class StaticObjectsList {  
-  optionsService = inject(ApiOptionsService);
-  router = inject(Router);
+export class StaticObjectsList {
+  private readonly api = inject(ApiOptionsService);
+  private readonly router = inject(Router);
 
   /** Loaded by the `maps` route resource (see static-objects.resources.ts). */
-  staticObjectsList = injectStaticObjectsListResource();
+  protected readonly staticObjectsList = injectStaticObjectsListResource();
+  protected readonly previewUrl = staticObjectsPreviewUrl;
 
-  async deleteStaticObjects(id: string) {
-    await staticObjectsControllerDeleteStaticObjects({
-      ...this.optionsService.options,
-      path: {
-        id
-      }
+  protected async create() {
+    const { data } = await staticObjectsControllerCreateStaticObjects({
+      ...this.api.options,
+      body: { name: 'New Map' },
+      throwOnError: true,
     });
-    this.staticObjectsList.reload();
-  } 
-
-  async startSimulation(id: string) {
-    await staticObjectsControllerStartSimulation({
-      ...this.optionsService.options,
-      path: {
-        id
-      }
-    });
-    this.staticObjectsList.reload();
-    this.router.navigate(['/runtime', id]);
+    await this.router.navigate(['/editor', data.id]);
   }
 
-  async stopSimulation(id: string) {
-    await staticObjectsControllerStopSimulation({
-      ...this.optionsService.options,
-      path: {
-        id
-      }
-    });
+  protected async delete(id: string) {
+    await staticObjectsControllerDeleteStaticObjects({ ...this.api.options, path: { id }, throwOnError: true });
+    this.staticObjectsList.reload();
+  }
+
+  protected async start(id: string) {
+    await staticObjectsControllerStartSimulation({ ...this.api.options, path: { id }, throwOnError: true });
+    await this.router.navigate(['/runtime', id]);
+  }
+
+  protected async stop(id: string) {
+    await staticObjectsControllerStopSimulation({ ...this.api.options, path: { id }, throwOnError: true });
     this.staticObjectsList.reload();
   }
 }

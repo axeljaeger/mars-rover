@@ -1,7 +1,10 @@
 {
   "$schema": "./node_modules/nx/schemas/nx-schema.json",
   "namedInputs": {
-    "default": ["{projectRoot}/**/*", "sharedGlobals"],
+    "default": [
+      "{projectRoot}/**/*",
+      "sharedGlobals"
+    ],
     "production": [
       "default",
       "!{projectRoot}/eslint.config.mjs",
@@ -14,13 +17,23 @@
   "targetDefaults": {
     "@angular/build:application": {
       "cache": true,
-      "dependsOn": ["^build"],
-      "inputs": ["production", "^production"]
+      "dependsOn": [
+        "^build"
+      ],
+      "inputs": [
+        "production",
+        "^production"
+      ]
     },
     "@nx/js:tsc": {
       "cache": true,
-      "dependsOn": ["^build"],
-      "inputs": ["production", "^production"]
+      "dependsOn": [
+        "^build"
+      ],
+      "inputs": [
+        "production",
+        "^production"
+      ]
     },
     "build-storybook": {
       "cache": true
@@ -71,6 +84,20 @@
       "options": {
         "testTargetName": "e2e",
         "testMode": "run"
+      },
+      "include": [
+        "apps/mars-rover-backend-e2e/**/*"
+      ]
+    },
+    {
+      "plugin": "@nx/vitest",
+      "include": [
+        "apps/mars-rover-backend/**/*",
+        "libs/**/*"
+      ],
+      "options": {
+        "testTargetName": "test",
+        "testMode": "run"
       }
     },
     {
@@ -79,7 +106,9 @@
         "cwd": "workspaceRoot",
         "targetName": "lint"
       },
-      "include": ["apps/mars-rover/**/*"]
+      "include": [
+        "apps/mars-rover/**/*"
+      ]
     }
   ],
   "analytics": false,
