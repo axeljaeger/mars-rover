@@ -17,7 +17,7 @@ services:
 
   # Generates a local test certificate once in a Docker volume.
   proxy-certs:
-    image: alpine:3.24
+    image: alpine:3.25
     entrypoint: /bin/sh
     command:
       - -ec
