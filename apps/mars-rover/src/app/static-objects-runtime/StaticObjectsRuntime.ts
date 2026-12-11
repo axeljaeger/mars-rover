@@ -1,22 +1,21 @@
 import { Component, inject, input, signal, type OnInit, type OnDestroy, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
-import { MarsStore } from '../static-objects-editor/StaticObjectsStore';
+import { injectStaticObjectsResource } from '../static-objects/static-objects.resources';
 import { ApiOptionsService } from '../api-options.service';
 import { StaticObjectsRuntimeCanvas } from './StaticObjectsRuntimeCanvas';
 import { staticObjectsControllerDriveToNode } from '@mars-rover-api';
 
 @Component({
   selector: 'app-static-objects-runtime',
-  standalone: true,
   imports: [StaticObjectsRuntimeCanvas],
   templateUrl: './StaticObjectsRuntime.html',
   styleUrl: './StaticObjectsRuntime.css',
-  providers: [MarsStore],
 })
 export class StaticObjectsRuntime implements OnInit, OnDestroy {
   readonly staticObjectsId = input.required<string>();
 
-  protected store = inject(MarsStore);
+  /** Map document, loaded by the route resource while the route activates. */
+  protected readonly staticObjects = injectStaticObjectsResource();
   private router = inject(Router);
   private optionsService = inject(ApiOptionsService);
 
@@ -28,9 +27,6 @@ export class StaticObjectsRuntime implements OnInit, OnDestroy {
   private runtimeCanvas = viewChild.required(StaticObjectsRuntimeCanvas);
 
   ngOnInit(): void {
-    // Load static objects to setup store state
-    this.store.loadStaticObjects(this.staticObjectsId());
-
     // Connect to Live SSE Stream for vehicle updates
     const streamUrl = `/api/static-objects/${this.staticObjectsId()}/simulation/stream`;
     console.log('Connecting to simulation stream:', streamUrl);

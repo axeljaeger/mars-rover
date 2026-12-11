@@ -3,7 +3,6 @@
     #canvasRef
     staticObjectsEditorCanvas
     [staticObjectsId]="staticObjectsId()"
-    [reloadToken]="canvasReloadToken()"
     (selectionToolbarPosition)="updateSelectionToolbarPosition($event)"
     (selectedElement)="updateSelectedElement($event)"
   ></canvas>
@@ -38,4 +37,4 @@
     }
     <button type="button" class="start-simulation-btn material-symbols-outlined" (click)="startSimulation()" title="Start Simulation">play_arrow</button>
 </nav>
-<app-toolbar [selectedTool]="toolMode()" (selectTool)="store.setToolMode($event)" />
+<app-toolbar [selectedTool]="store.toolMode()" (selectTool)="store.setToolMode($event)" />

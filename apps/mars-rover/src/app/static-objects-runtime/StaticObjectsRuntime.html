@@ -10,6 +10,9 @@
   <div class="status-indicator"></div>
   <div class="status-details">
     <h2>Simulation Active</h2>
+    @if (staticObjects.hasValue()) {
+      <p class="map-name">{{ staticObjects.value()?.name }}</p>
+    }
     <p class="coords">X: {{ vehiclePosition()?.x?.toFixed(2) ?? '0.00' }}</p>
     <p class="coords">Y: {{ vehiclePosition()?.y?.toFixed(2) ?? '0.00' }}</p>
     @if (targetNodeId()) {
