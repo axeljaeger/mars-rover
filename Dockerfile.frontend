@@ -1,8 +1,9 @@
 # ----- Build-Stage -----
-FROM node:26-alpine AS build
+# Node 25+ no longer ships corepack; install the pinned pnpm like Dockerfile.backend does.
+FROM node:24-alpine AS build
 WORKDIR /app
 
-RUN corepack enable
+RUN npm install --global pnpm@11.24.0
 
 # Nur package-Dateien zuerst kopieren, damit Docker-Layer cachen kann
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
@@ -17,7 +18,7 @@ COPY . .
 RUN pnpm run build:frontend
 
 # ----- Runtime-Stage -----
-FROM node:26-alpine AS runtime
+FROM node:24-alpine AS runtime
 ENV NODE_ENV=production \
     PORT=4000 \
     HOST=0.0.0.0
