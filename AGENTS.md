@@ -10,7 +10,8 @@ This file is the working map for Codex sessions in this repository. Keep it curr
 - Backend exposes Swagger/OpenAPI at `http://localhost:3001/api/docs` and JSON at `http://localhost:3001/docs-json`.
 - Frontend dev server proxies `/api/**` to `http://localhost:3001` via `apps/mars-rover/src/proxy.conf.js`.
 - Map editor canvas uses Babylon.js in `apps/mars-rover/src/app/static-objects-editor-canvas/StaticObjectsEditorCanvas.ts`.
-- Map editor state/API calls live in `apps/mars-rover/src/app/static-objects-editor/StaticObjectsStore.ts`.
+- Server state (map documents) is loaded by router resources in `apps/mars-rover/src/app/static-objects/static-objects.resources.ts` (`withRouterResources()`).
+- Editor UI state and commands live in the component-level signal store `apps/mars-rover/src/app/static-objects-editor/StaticObjectsEditorStore.ts`; commands `reload()` the route resource instead of caching documents.
 
 ## Local Development
 

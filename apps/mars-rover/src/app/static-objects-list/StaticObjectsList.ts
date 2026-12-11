@@ -1,14 +1,14 @@
-import { Component, inject, resource } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { MarsBackground } from "../../mars-background/MarsBackground";
 import {
   staticObjectsControllerDeleteStaticObjects,
-  staticObjectsControllerGetStaticObjects,
   staticObjectsControllerStartSimulation,
   staticObjectsControllerStopSimulation
 } from '@mars-rover-api';
 import { Router, RouterLink } from '@angular/router';
 import { ApiOptionsService } from '../api-options.service';
 import { StaticObjectsTile } from '../static-objects-tile/StaticObjectsTile';
+import { injectStaticObjectsListResource } from '../static-objects/static-objects.resources';
 
 @Component({
   selector: 'app-static-objects-list',
@@ -20,9 +20,8 @@ export class StaticObjectsList {
   optionsService = inject(ApiOptionsService);
   router = inject(Router);
 
-  staticObjectsList = resource({
-    loader: async () => (await staticObjectsControllerGetStaticObjects(this.optionsService.options)).data
-  });
+  /** Loaded by the `maps` route resource (see static-objects.resources.ts). */
+  staticObjectsList = injectStaticObjectsListResource();
 
   async deleteStaticObjects(id: string) {
     await staticObjectsControllerDeleteStaticObjects({

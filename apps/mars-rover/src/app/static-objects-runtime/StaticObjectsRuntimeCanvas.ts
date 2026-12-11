@@ -12,7 +12,7 @@ import "@babylonjs/core/Animations/animatable";
 import '@babylonjs/core/Culling/ray';
 
 import { PointerEventTypes } from '@babylonjs/core/Events/pointerEvents';
-import { MarsStore } from '../static-objects-editor/StaticObjectsStore';
+import { fetchIndexMaps } from '../static-objects/index-maps';
 import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
@@ -29,7 +29,6 @@ export class StaticObjectsRuntimeCanvas implements OnInit, OnDestroy {
   readonly nodeSelected = output<string>();
 
   private hostRef = inject(ElementRef);
-  private store = inject(MarsStore);
   private scene: Scene | null = null;
 
   private rootMesh: Mesh | null = null;
@@ -134,15 +133,11 @@ export class StaticObjectsRuntimeCanvas implements OnInit, OnDestroy {
         this.edgeMesh.thinInstanceSetBuffer('color', this.edgeColorBuffer, 4, false);
       }
 
-      // Load Node Mapping
-      const nodeMapping = await this.store.getNodeIndexMap(this.staticObjectsId());
-      this.nodeThinToStable = new Map(nodeMapping.map((entry) => [entry.thinInstanceIndex, entry.stableIndex]));
-      this.nodeStableToThin = new Map(nodeMapping.map((entry) => [entry.stableIndex, entry.thinInstanceIndex]));
-
-      // Load Edge Mapping
-      const edgeMapping = await this.store.getEdgeIndexMap(this.staticObjectsId());
-      this.edgeThinToStable = new Map(edgeMapping.map((entry) => [entry.thinInstanceIndex, entry.stableIndex]));
-      this.edgeStableToThin = new Map(edgeMapping.map((entry) => [entry.stableIndex, entry.thinInstanceIndex]));
+      const indexMaps = await fetchIndexMaps(this.staticObjectsId());
+      this.nodeThinToStable = indexMaps.nodes.thinToStable;
+      this.nodeStableToThin = indexMaps.nodes.stableToThin;
+      this.edgeThinToStable = indexMaps.edges.thinToStable;
+      this.edgeStableToThin = indexMaps.edges.stableToThin;
 
       this.highlightedNodeId = null;
     } catch (err) {

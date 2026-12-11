@@ -1,44 +1,29 @@
-import {
-  type AfterViewInit,
-  Component,
-  effect,
-  inject,
-  input,
-  signal,
-} from '@angular/core';
+import { Component, effect, inject, input, signal } from '@angular/core';
 import { debounce, FormField, form, submit, validateStandardSchema } from '@angular/forms/signals';
 import { RenameStaticObjectsSchema, type RenameStaticObjectsDto } from '@mars-rover/mars-rover-shared';
 import { Router, RouterLink } from '@angular/router';
 
 import '@babylonjs/loaders/glTF';
 import { StaticObjectsEditorCanvas } from '../static-objects-editor-canvas/StaticObjectsEditorCanvas';
-import { MarsStore } from './StaticObjectsStore';
+import { StaticObjectsEditorStore } from './StaticObjectsEditorStore';
 import { ToolbarComponent } from '../toolbar/toolbar.component';
 
 @Component({
   selector: 'app-static-objects-editor',
-  standalone: true,
   imports: [RouterLink, FormField, StaticObjectsEditorCanvas, ToolbarComponent],
   templateUrl: './StaticObjectsEditor.html',
   styleUrl: './StaticObjectsEditor.css',
-  providers: [MarsStore],
+  providers: [StaticObjectsEditorStore],
 })
-export class StaticObjectsEditor implements AfterViewInit {
-  protected store = inject(MarsStore);
-  private router = inject(Router);
-  public staticObjectsId = input.required<string>();
-
-  toolMode = this.store.toolMode;
-
-  ngAfterViewInit(): void {
-    this.store.loadStaticObjects(this.staticObjectsId());
-  }
+export class StaticObjectsEditor {
+  protected readonly store = inject(StaticObjectsEditorStore);
+  private readonly router = inject(Router);
+  readonly staticObjectsId = input.required<string>();
 
   protected selectedStableIndex = signal<string | null>(null);
   protected selectedType = signal<'node' | 'edge' | null>(null);
-  protected canvasReloadToken = signal(0);
   protected selectionToolbarPosition = signal<{ left: number; top: number } | null>(null);
-  staticObjects = this.store.staticObjects;
+  protected readonly staticObjects = this.store.staticObjects;
 
   /**
    * The rename form is validated with the *same* zod schema the backend uses
@@ -59,7 +44,7 @@ export class StaticObjectsEditor implements AfterViewInit {
       return;
     }
     submit(this.renameForm, async (form) => {
-      await this.store.renameStaticObjects(this.staticObjectsId(), form().value().name);
+      await this.store.rename(form().value().name);
     });
   }
 
@@ -91,11 +76,10 @@ export class StaticObjectsEditor implements AfterViewInit {
 
     try {
       if (type === 'node') {
-        await this.store.deleteNode(this.staticObjectsId(), stableIndex);
+        await this.store.deleteNode(stableIndex);
       } else {
-        await this.store.deleteEdge(this.staticObjectsId(), stableIndex);
+        await this.store.deleteEdge(stableIndex);
       }
-      this.canvasReloadToken.update((value) => value + 1);
       this.selectedStableIndex.set(null);
       this.selectedType.set(null);
       this.selectionToolbarPosition.set(null);
@@ -105,7 +89,7 @@ export class StaticObjectsEditor implements AfterViewInit {
   }
 
   async startSimulation() {
-    await this.store.startSimulation(this.staticObjectsId());
+    await this.store.startSimulation();
     this.router.navigate(['/runtime', this.staticObjectsId()]);
   }
 }

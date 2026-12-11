@@ -12,7 +12,8 @@ import "@babylonjs/core/Animations/animatable";
 import '@babylonjs/core/Culling/ray';
 
 import { PointerEventTypes, type PointerInfo } from '@babylonjs/core/Events/pointerEvents';
-import { MarsStore } from '../static-objects-editor/StaticObjectsStore';
+import { StaticObjectsEditorStore } from '../static-objects-editor/StaticObjectsEditorStore';
+import { fetchIndexMaps } from '../static-objects/index-maps';
 import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { ActionManager } from '@babylonjs/core/Actions/actionManager';
@@ -96,11 +97,10 @@ export const makePushableAsyncGenerator = <T>() => {
 })
 export class StaticObjectsEditorCanvas implements OnInit, OnDestroy {
   readonly staticObjectsId = input.required<string>();
-  readonly reloadToken = input(0);
   readonly selectionToolbarPosition = output<{ left: number; top: number } | null>();
   readonly selectedElement = output<{ stableIndex: string; type: 'node' | 'edge' } | null>();
   private hostRef = inject(ElementRef);
-  private store = inject(MarsStore);
+  private store = inject(StaticObjectsEditorStore);
   private scene: Scene | null = null;
 
   private rootMesh: Mesh | null = null;
@@ -141,8 +141,9 @@ export class StaticObjectsEditorCanvas implements OnInit, OnDestroy {
     }
   });
 
+  /** Re-import the GLB whenever the route resource delivers a new version of the map. */
   reloadStateMachine = effect(async () => {
-    this.reloadToken();
+    if (!this.store.staticObjects()) return;
     await this.reloadMapMesh();
   });
 
@@ -290,15 +291,11 @@ export class StaticObjectsEditorCanvas implements OnInit, OnDestroy {
         this.edgeMesh.thinInstanceSetBuffer('color', this.edgeColorBuffer, 4, false);
       }
 
-      // Load Node Mapping
-      const nodeMapping = await this.store.getNodeIndexMap(this.staticObjectsId());
-      this.nodeThinToStable = new Map(nodeMapping.map((entry) => [entry.thinInstanceIndex, entry.stableIndex]));
-      this.nodeStableToThin = new Map(nodeMapping.map((entry) => [entry.stableIndex, entry.thinInstanceIndex]));
-
-      // Load Edge Mapping
-      const edgeMapping = await this.store.getEdgeIndexMap(this.staticObjectsId());
-      this.edgeThinToStable = new Map(edgeMapping.map((entry) => [entry.thinInstanceIndex, entry.stableIndex]));
-      this.edgeStableToThin = new Map(edgeMapping.map((entry) => [entry.stableIndex, entry.thinInstanceIndex]));
+      const indexMaps = await fetchIndexMaps(this.staticObjectsId());
+      this.nodeThinToStable = indexMaps.nodes.thinToStable;
+      this.nodeStableToThin = indexMaps.nodes.stableToThin;
+      this.edgeThinToStable = indexMaps.edges.thinToStable;
+      this.edgeStableToThin = indexMaps.edges.stableToThin;
 
       this.hovered.set(new Set<string>());
       this.hoveredType.set(null);
@@ -448,8 +445,7 @@ export class StaticObjectsEditorCanvas implements OnInit, OnDestroy {
       for await (const event of this.queryPicks()) {
         const pickedPoint = event.pickInfo?.pickedPoint;
         if (pickedPoint && event.pickInfo?.pickedMesh?.name === 'ground') {
-          await this.store.addNode(this.staticObjectsId(), -pickedPoint.x, pickedPoint.z);
-          await this.reloadMapMesh();
+          await this.store.addNode(-pickedPoint.x, pickedPoint.z);
         }
       }
     } catch (err) {
@@ -475,8 +471,7 @@ export class StaticObjectsEditorCanvas implements OnInit, OnDestroy {
             } else {
               const targetStableIndex = stableIndex;
               if (sourceStableIndex !== targetStableIndex) {
-                await this.store.addEdge(this.staticObjectsId(), sourceStableIndex, targetStableIndex);
-                await this.reloadMapMesh();
+                await this.store.addEdge(sourceStableIndex, targetStableIndex);
               }
               const prevSource = sourceStableIndex;
               sourceStableIndex = null;
