@@ -1,16 +1,19 @@
 import mongoose, { Types, type Connection, type Model } from 'mongoose';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
-import { StaticObjects, Node, Edge } from './schemas/static-objects.schema';
-import type { CreateStaticObjectsDto } from './dto/create-static-objects.dto';
-import { StaticObjectsDto } from './dto/static-objects.dto';
+import { StaticObjects, Node } from './schemas/static-objects.schema';
 import { toStaticObjectsDto } from './static-objects.mapper';
-import { NodeIndexMapDto } from './dto/node-index-map.dto';
-import { EdgeIndexMapDto } from './dto/edge-index-map.dto';
 
 import { Accessor, Document as GLTFDocument, NodeIO } from '@gltf-transform/core';
 import { EXTMeshGPUInstancing } from '@gltf-transform/extensions';
-import { StaticObjectsMapGltfNames } from '@mars-rover/mars-rover-shared';
+import {
+  StaticObjectsMapGltfNames,
+  type CreateEdgeDto,
+  type CreateNodeDto,
+  type CreateStaticObjectsDto,
+  type IndexMapEntryDto,
+  type StaticObjectsDto,
+} from '@mars-rover/mars-rover-shared';
 
 import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
@@ -458,7 +461,7 @@ export class StaticObjectsService {
     return { info: found[0], stream: bucket.openDownloadStream(_id) };
   }
 
-  async getNodeIndexMap(docId: string): Promise<NodeIndexMapDto[]> {
+  async getNodeIndexMap(docId: string): Promise<IndexMapEntryDto[]> {
     const doc = await this.findStaticObjectsOrThrow(docId);
     await this.ensureStableNodeIndices(docId, doc as StaticObjects & { save: () => Promise<unknown> });
 
@@ -468,7 +471,7 @@ export class StaticObjectsService {
     }));
   }
 
-  async getEdgeIndexMap(docId: string): Promise<EdgeIndexMapDto[]> {
+  async getEdgeIndexMap(docId: string): Promise<IndexMapEntryDto[]> {
     const doc = await this.findStaticObjectsOrThrow(docId);
     await this.ensureStableNodeIndices(docId, doc as StaticObjects & { save: () => Promise<unknown> });
 
@@ -484,7 +487,7 @@ export class StaticObjectsService {
     }));
   }
 
-  async addNode(docId: string, node: Pick<Node, 'name' | 'x' | 'y'>): Promise<StaticObjectsDto> {
+  async addNode(docId: string, node: CreateNodeDto): Promise<StaticObjectsDto> {
     const doc = await this.staticObjectsModel.findByIdAndUpdate(
       docId,
       {
@@ -531,7 +534,7 @@ export class StaticObjectsService {
     return toStaticObjectsDto(doc);
   }
 
-  async addEdge(docId: string, edge: Pick<Edge, 'from' | 'to'>): Promise<StaticObjectsDto> {
+  async addEdge(docId: string, edge: CreateEdgeDto): Promise<StaticObjectsDto> {
     const doc = await this.findStaticObjectsOrThrow(docId);
     
     const edgeExists = (doc.edges ?? []).some(
