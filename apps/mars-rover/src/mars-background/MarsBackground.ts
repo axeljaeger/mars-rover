@@ -21,7 +21,7 @@ export class MarsBackground implements OnDestroy {
 
   constructor() {
     const { scene } = this.view;
-    scene.clearColor.set(0.1, 0.1, 0.1, 1);
+    scene.clearColor.set(0, 0, 0, 0); // transparent: let the CSS HUD grid show through
 
     new HemisphericLight('light', new Vector3(0, 1, 0), scene);
     new FreeCamera('camera', new Vector3(3, 5, -10), scene).setTarget(Vector3.Zero());

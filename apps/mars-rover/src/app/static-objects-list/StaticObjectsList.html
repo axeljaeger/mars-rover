@@ -4,8 +4,11 @@
   <div class="loading"></div>
 }
 <main>
+<p class="hud-label">Mission control</p>
 <h1>mars rover</h1>
-<button type="button" class="big" (click)="create()">Create</button>
+<button type="button" class="hud-button go large" (click)="create()">
+  <span class="material-symbols-outlined" aria-hidden="true">add</span>New map
+</button>
 
 @if (staticObjectsList.error()) {
   <p class="load-error" role="alert">Could not load maps.</p>

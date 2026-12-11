@@ -1,15 +1,23 @@
-<a class="mission-link" [routerLink]="staticObjects().isRunning ? ['/runtime', staticObjects().id] : ['/editor', staticObjects().id]" aria-label="Open map">
+<a class="mission-link" [routerLink]="staticObjects().isRunning ? ['/runtime', staticObjects().id] : ['/editor', staticObjects().id]">
   <img class="mission-preview" [src]="previewSvgUrl()" [alt]="staticObjects().name + ' map preview'" />
   <span class="mission-name">
     {{ staticObjects().name }}
     @if (staticObjects().isRunning) {
-      <span class="running-badge">Running</span>
+      <span class="running-badge">Live</span>
     }
   </span>
 </a>
-@if (staticObjects().isRunning) {
-  <button class="stop-btn material-symbols-outlined" type="button" aria-label="Stop simulation" (click)="requestStop($event)">stop</button>
-} @else {
-  <button class="start-btn material-symbols-outlined" type="button" aria-label="Start simulation" (click)="requestStart($event)">play_arrow</button>
-}
-<button class="delete material-symbols-outlined" type="button" aria-label="Delete map" (click)="requestDelete($event)">delete</button>
+<div class="actions">
+  @if (staticObjects().isRunning) {
+    <button class="hud-button" type="button" aria-label="Stop simulation" title="Stop simulation" (click)="requestStop($event)">
+      <span class="material-symbols-outlined" aria-hidden="true">stop</span>
+    </button>
+  } @else {
+    <button class="hud-button go" type="button" aria-label="Start simulation" title="Start simulation" (click)="requestStart($event)">
+      <span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>
+    </button>
+  }
+  <button class="hud-button danger" type="button" aria-label="Delete map" title="Delete map" (click)="requestDelete($event)">
+    <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+  </button>
+</div>

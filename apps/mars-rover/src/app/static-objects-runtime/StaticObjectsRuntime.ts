@@ -1,4 +1,4 @@
-import { Component, DestroyRef, inject, input, PLATFORM_ID, signal, type OnInit } from '@angular/core';
+import { Component, computed, DestroyRef, inject, input, PLATFORM_ID, signal, type OnInit } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { Router } from '@angular/router';
 import { VehiclePositionEventSchema, type VehiclePositionEvent } from '@mars-rover/mars-rover-shared';
@@ -22,6 +22,11 @@ export class StaticObjectsRuntime implements OnInit {
   protected readonly staticObjects = injectStaticObjectsResource();
   /** Latest vehicle state from the simulation stream. */
   protected readonly vehicle = signal<VehiclePositionEvent | null>(null);
+  /** Compass-style heading: 0° = +y ("north"), clockwise. */
+  protected readonly headingDegrees = computed(() => {
+    const angle = this.vehicle()?.angle ?? 0;
+    return Math.round((((90 - (angle * 180) / Math.PI) % 360) + 360) % 360);
+  });
 
   private readonly router = inject(Router);
   private readonly api = inject(ApiOptionsService);

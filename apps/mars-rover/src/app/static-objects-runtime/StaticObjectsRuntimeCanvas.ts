@@ -10,7 +10,8 @@ import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
 import '@babylonjs/core/Culling/ray';
 
 import { createRenderLoop } from '../babylon/render-loop';
-import { loadMapMeshes, WHITE, type MapMeshes, type Rgba } from '../babylon/map-meshes';
+import { loadMapMeshes, type MapMeshes } from '../babylon/map-meshes';
+import { applySceneTheme, groundMaterial, rgb, sceneTheme } from '../babylon/theme';
 
 export interface VehiclePose {
   x: number;
@@ -18,7 +19,6 @@ export interface VehiclePose {
   angle: number;
 }
 
-const TARGET: Rgba = [0, 0.55, 1, 1];
 
 /** Babylon.js view of a running simulation: map, rover and target highlight. Clicking a node emits it. */
 @Directive({
@@ -62,8 +62,7 @@ export class StaticObjectsRuntimeCanvas implements OnDestroy {
 
   constructor() {
     const { scene } = this.view;
-    scene.clearColor.set(0.1, 0.12, 0.15, 1);
-    this.material.backFaceCulling = false;
+    applySceneTheme(scene, this.material);
 
     new HemisphericLight('light', new Vector3(0, 1, 0), scene);
     const camera = new ArcRotateCamera('camera', -Math.PI / 2, Math.PI / 3, 16, Vector3.Zero(), scene);
@@ -73,9 +72,7 @@ export class StaticObjectsRuntimeCanvas implements OnDestroy {
     camera.attachControl(this.canvas, true);
 
     const ground = CreateGround('ground', { width: 6, height: 6 }, scene);
-    const groundMaterial = new StandardMaterial('ground', scene);
-    groundMaterial.diffuseColor.set(0.15, 0.18, 0.22);
-    ground.material = groundMaterial;
+    ground.material = groundMaterial(scene);
 
     scene.onPointerObservable.add((info) => {
       if (info.type !== PointerEventTypes.POINTERDOWN || info.event.button !== 0) return;
@@ -88,22 +85,22 @@ export class StaticObjectsRuntimeCanvas implements OnDestroy {
 
   private highlight(stableIndex: string | null) {
     if (this.highlighted === stableIndex) return;
-    if (this.highlighted) this.map?.nodes?.setColor(this.highlighted, WHITE);
+    if (this.highlighted) this.map?.nodes?.setColor(this.highlighted);
     this.highlighted = stableIndex;
-    if (stableIndex) this.map?.nodes?.setColor(stableIndex, TARGET);
+    if (stableIndex) this.map?.nodes?.setColor(stableIndex, sceneTheme.selected);
   }
 
   private createRover() {
     const { scene } = this.view;
     const body = CreateBox('rover', { width: 0.4, height: 0.2, depth: 0.6 }, scene);
     const bodyMaterial = new StandardMaterial('rover', scene);
-    bodyMaterial.diffuseColor.set(1, 0.45, 0);
-    bodyMaterial.emissiveColor.set(0.2, 0.09, 0);
+    bodyMaterial.diffuseColor.set(...rgb(sceneTheme.rover));
+    bodyMaterial.emissiveColor.set(...rgb(sceneTheme.rover, 0.25));
     body.material = bodyMaterial;
 
     const nose = CreateBox('rover-nose', { width: 0.2, height: 0.15, depth: 0.2 }, scene);
     const noseMaterial = new StandardMaterial('rover-nose', scene);
-    noseMaterial.diffuseColor.set(1, 0.7, 0);
+    noseMaterial.diffuseColor.set(...rgb(sceneTheme.roverNose));
     nose.material = noseMaterial;
     nose.position.z = 0.3;
     nose.parent = body;

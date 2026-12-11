@@ -1,9 +1,13 @@
-<button type="button" class="material-symbols-outlined" [class.selected]="selectedTool() === 'select'" (click)="selectTool.emit('select')" >
-arrow_selector_tool
-</button>
-<button type="button" class="material-symbols-outlined" [class.selected]="selectedTool() === 'add'" (click)="selectTool.emit('add')">
-add_circle
-</button>
-<button type="button" class="material-symbols-outlined" [class.selected]="selectedTool() === 'edge'" (click)="selectTool.emit('edge')" title="Connect Nodes">
-link
-</button>
+<span class="hud-label">Tools</span>
+@for (tool of tools; track tool.mode) {
+  <button
+    type="button"
+    class="hud-button"
+    [attr.aria-pressed]="selectedTool() === tool.mode"
+    [attr.aria-label]="tool.label"
+    [title]="tool.label"
+    (click)="selectTool.emit(tool.mode)"
+  >
+    <span class="material-symbols-outlined" aria-hidden="true">{{ tool.icon }}</span>
+  </button>
+}

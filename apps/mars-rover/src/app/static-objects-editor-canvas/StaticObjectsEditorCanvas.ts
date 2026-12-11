@@ -11,15 +11,14 @@ import '@babylonjs/core/Culling/ray';
 
 import { StaticObjectsEditorStore, type ToolMode } from '../static-objects-editor/StaticObjectsEditorStore';
 import { createRenderLoop } from '../babylon/render-loop';
-import { loadMapMeshes, WHITE, type MapElementType, type MapMeshes, type Rgba } from '../babylon/map-meshes';
+import { loadMapMeshes, type MapElementType, type MapMeshes } from '../babylon/map-meshes';
+import { applySceneTheme, groundMaterial, sceneTheme } from '../babylon/theme';
 
 export interface MapSelection {
   stableIndex: string;
   type: MapElementType;
 }
 
-const HOVER: Rgba = [0, 1, 0, 1];
-const SELECTED: Rgba = [0, 0.55, 1, 1];
 
 /**
  * Babylon.js view of the map editor. Reads the tool mode and map from the
@@ -61,8 +60,7 @@ export class StaticObjectsEditorCanvas implements OnDestroy {
 
   constructor() {
     const { scene } = this.view;
-    scene.clearColor.set(0.25, 0.12, 0.08, 1);
-    this.material.backFaceCulling = false;
+    applySceneTheme(scene, this.material);
 
     new HemisphericLight('light', new Vector3(0, 1, 0), scene);
     const camera = new ArcRotateCamera('camera', -Math.PI / 2, Math.PI / 3, 16, Vector3.Zero(), scene);
@@ -72,9 +70,7 @@ export class StaticObjectsEditorCanvas implements OnDestroy {
     camera.attachControl(this.canvas, true);
 
     const ground = CreateGround('ground', { width: 6, height: 6 }, scene);
-    const groundMaterial = new StandardMaterial('ground', scene);
-    groundMaterial.diffuseColor.set(0.3, 0.25, 0.15);
-    ground.material = groundMaterial;
+    ground.material = groundMaterial(scene);
 
     scene.onPointerObservable.add((info) => {
       if (info.type === PointerEventTypes.POINTERMOVE) this.hover();
@@ -156,10 +152,10 @@ export class StaticObjectsEditorCanvas implements OnDestroy {
     if (!element) return;
     const color =
       element.stableIndex === this.selected?.stableIndex
-        ? SELECTED
+        ? sceneTheme.selected
         : element.stableIndex === this.hovered?.stableIndex
-          ? HOVER
-          : WHITE;
+          ? sceneTheme.hover
+          : undefined;
     this.map?.layer(element.type)?.setColor(element.stableIndex, color);
   }
 
