@@ -82,7 +82,7 @@
     "angular-eslint": "22.8.0",
     "esbuild-visualizer": "^0.7.0",
     "eslint": "^10.16.0",
-    "eslint-config-prettier": "^10.0.0",
+    "eslint-config-prettier": "^10.2.0",
     "jsonc-eslint-parser": "^2.1.0",
     "nx": "24.1.1",
     "prettier": "~3.10.2",
