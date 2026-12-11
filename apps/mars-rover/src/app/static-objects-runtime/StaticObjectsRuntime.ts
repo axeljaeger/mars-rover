@@ -7,6 +7,7 @@ import { ApiOptionsService } from '../api-options.service';
 import { injectStaticObjectsResource } from '../static-objects/static-objects.resources';
 import { simulationStreamUrl } from '../static-objects/static-objects.urls';
 import { StaticObjectsRuntimeCanvas } from './StaticObjectsRuntimeCanvas';
+import { registerRuntimeTools } from './runtime.webmcp';
 
 @Component({
   selector: 'app-static-objects-runtime',
@@ -26,6 +27,10 @@ export class StaticObjectsRuntime implements OnInit {
   private readonly api = inject(ApiOptionsService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+
+  constructor() {
+    registerRuntimeTools(this.staticObjectsId, this.vehicle, (id) => this.driveTo(id));
+  }
 
   ngOnInit(): void {
     if (!this.isBrowser) return;

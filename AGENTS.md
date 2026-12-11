@@ -40,6 +40,11 @@ Useful URLs:
 - `pnpm storybook`: run frontend Storybook.
 - `pnpm generate:api`: regenerate `libs/mars-rover-api` from the running backend OpenAPI spec.
 
+## WebMCP
+
+- Pages register agent tools with `registerWebMcpTools(defineTool({...}))` from `apps/mars-rover/src/app/webmcp/webmcp-tool.ts`, in files named `*.webmcp.ts` next to the page.
+- Tool input is a zod schema (reuse shared API schemas where possible); tools call store/API methods, never manipulate the DOM.
+
 ## API Contract & Validation
 
 - Request/response contracts are zod schemas in `libs/mars-rover-shared/src/lib/static-objects.schemas.ts`. Do not add class-validator DTOs.
