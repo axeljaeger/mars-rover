@@ -39,7 +39,7 @@ jobs:
           node-version: '24'
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
-      - run: npm install --prefix .playwright --no-package-lock --ignore-scripts @playwright/test@1.56.1
+      - run: npm install --prefix .playwright --no-package-lock --ignore-scripts @playwright/test@1.66.0
       - run: npm exec --prefix .playwright -- playwright install --with-deps chromium
       - run: docker compose -f compose.test.yml up -d --build --wait --wait-timeout 180
       - run: pnpm test:e2e
