@@ -6,23 +6,29 @@
   (nodeSelected)="driveTo($event)"
 ></canvas>
 
-<div class="simulation-status">
-  <div class="status-indicator"></div>
-  <div class="status-details">
-    <h2>Simulation Active</h2>
-    @if (staticObjects.hasValue()) {
-      <p class="map-name">{{ staticObjects.value()?.name }}</p>
-    }
-    <p class="coords">X: {{ (vehicle()?.x ?? 0).toFixed(2) }}</p>
-    <p class="coords">Y: {{ (vehicle()?.y ?? 0).toFixed(2) }}</p>
-    @if (vehicle()?.targetNodeId) {
-      <div class="target-badge heading">Heading to Node</div>
-    } @else {
-      <div class="target-badge idle">Idle</div>
-    }
-  </div>
-</div>
+<section class="telemetry hud-panel" aria-label="Rover telemetry">
+  <header>
+    <span class="status-indicator" aria-hidden="true"></span>
+    <span class="hud-label">Simulation live</span>
+  </header>
+  <h1>{{ staticObjects.hasValue() ? staticObjects.value()?.name : '…' }}</h1>
+  <dl>
+    <dt class="hud-label">X</dt>
+    <dd>{{ (vehicle()?.x ?? 0).toFixed(2) }}</dd>
+    <dt class="hud-label">Y</dt>
+    <dd>{{ (vehicle()?.y ?? 0).toFixed(2) }}</dd>
+    <dt class="hud-label">Heading</dt>
+    <dd>{{ headingDegrees() }}°</dd>
+    <dt class="hud-label">Waypoints</dt>
+    <dd>{{ vehicle()?.path?.length ?? 0 }}</dd>
+  </dl>
+  @if (vehicle()?.targetNodeId) {
+    <p class="badge en-route">En route</p>
+  } @else {
+    <p class="badge idle">Idle · click a node</p>
+  }
+</section>
 
-<button type="button" class="close-btn material-symbols-outlined" (click)="close()" title="Close Simulation">
-  close
+<button type="button" class="hud-button danger close-btn" (click)="close()" aria-label="Close simulation" title="Close simulation">
+  <span class="material-symbols-outlined" aria-hidden="true">close</span>
 </button>

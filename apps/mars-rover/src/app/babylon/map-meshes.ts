@@ -7,11 +7,11 @@ import '@babylonjs/loaders/glTF';
 import { StaticObjectsMapGltfNames } from '@mars-rover/mars-rover-shared';
 import { fetchIndexMaps, type IndexMaps } from '../static-objects/index-maps';
 import { staticObjectsMapUrl } from '../static-objects/static-objects.urls';
+import { sceneTheme } from './theme';
 
 export type MapElementType = 'node' | 'edge';
 export type Rgba = readonly [number, number, number, number];
 
-export const WHITE: Rgba = [1, 1, 1, 1];
 
 /** One thin-instanced mesh of the map (all nodes or all edges) plus its per-instance colours. */
 export class MapLayer {
@@ -20,9 +20,11 @@ export class MapLayer {
   constructor(
     readonly mesh: Mesh,
     readonly indices: IndexMaps,
+    /** Colour of instances at rest. */
+    readonly restColor: Rgba,
   ) {
     this.colors = new Float32Array(mesh.thinInstanceCount * 4);
-    for (let i = 0; i < mesh.thinInstanceCount; i++) this.colors.set(WHITE, i * 4);
+    for (let i = 0; i < mesh.thinInstanceCount; i++) this.colors.set(restColor, i * 4);
     mesh.thinInstanceSetBuffer('color', this.colors, 4, false);
   }
 
@@ -31,7 +33,8 @@ export class MapLayer {
     return thinInstanceIndex === undefined ? undefined : this.indices.thinToStable.get(thinInstanceIndex);
   }
 
-  setColor(stableIndex: string, color: Rgba) {
+  /** Sets an instance colour; defaults to the layer's resting colour. */
+  setColor(stableIndex: string, color: Rgba = this.restColor) {
     const index = this.indices.stableToThin.get(stableIndex);
     if (index === undefined) return;
     this.colors.set(color, index * 4);
@@ -62,17 +65,17 @@ export async function loadMapMeshes(scene: Scene, staticObjectsId: string, mater
   ]);
 
   const find = (name: string) => result.meshes.find((mesh) => mesh.name === name) as Mesh | undefined;
-  const setup = (mesh: Mesh | undefined, indices: IndexMaps) => {
+  const setup = (mesh: Mesh | undefined, indices: IndexMaps, restColor: Rgba) => {
     if (!mesh) return null;
     mesh.material = material;
     mesh.isPickable = true; // glTF loader imports meshes as non-pickable
     mesh.thinInstanceEnablePicking = true;
-    return new MapLayer(mesh, indices);
+    return new MapLayer(mesh, indices, restColor);
   };
 
   const root = find(StaticObjectsMapGltfNames.root);
-  const nodes = setup(find(StaticObjectsMapGltfNames.nodeNode), indexMaps.nodes);
-  const edges = setup(find(StaticObjectsMapGltfNames.edgeNode), indexMaps.edges);
+  const nodes = setup(find(StaticObjectsMapGltfNames.nodeNode), indexMaps.nodes, sceneTheme.node);
+  const edges = setup(find(StaticObjectsMapGltfNames.edgeNode), indexMaps.edges, sceneTheme.edge);
 
   return {
     nodes,

@@ -1,127 +1,95 @@
 :host {
-    display: block;
-    position: relative;
-    width: 100%;
-    height: 100%;
-    background-color: #0a0a0a;
-    overflow: hidden;
+  display: block;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
 }
 
 canvas {
-    display: block;
-    width: 100%;
-    height: 100%;
-    background-color: #0a0a0a;
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
-nav {
-    position: absolute;
-    top: 0;
-    color: white;
-    display: flex;
-    gap: 1rem;
-    align-items: center;
-
-    input {
-        font-family: 'Audiowide', cursive;
-        font-size: 1.5rem;
-        background-color: transparent;
-        border: none;
-        color: white;
-        outline: none;
-        width: auto;
-    }
-    input[aria-invalid='true'] {
-        text-decoration: underline wavy #d92f3a;
-    }
-
-    .field-error {
-        font-size: 0.85rem;
-        color: #ffb7b7;
-    }
-
-    input:focus {
-        background-color: #333333;
-    }
+header {
+  position: absolute;
+  top: 1rem;
+  left: 1rem;
+  right: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.5rem 0.75rem;
 }
+
+.name {
+  flex: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.2rem 0.4rem;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--mr-text);
+  font-family: var(--mr-font-display);
+  font-size: 1.35rem;
+  outline: none;
+  transition: border-color var(--mr-ease), background var(--mr-ease);
+
+  &:hover,
+  &:focus {
+    border-color: var(--mr-line);
+    background: var(--mr-surface-strong);
+  }
+
+  &[aria-invalid='true'] {
+    border-color: var(--mr-danger);
+  }
+}
+
+.field-error {
+  color: var(--mr-danger);
+  font-size: 0.8rem;
+}
+
+.stats {
+  white-space: nowrap;
+}
+
 app-toolbar {
-    position: absolute;
-    top: 50%;
-    left: 0;
-    transform: translateY(-50%);
+  position: absolute;
+  top: 50%;
+  left: 1rem;
+  transform: translateY(-50%);
 }
 
 .selection-toolbar {
-    position: absolute;
-    transform: translate(-50%, calc(-100% - 14px));
-    display: flex;
-    gap: 0.5rem;
-    padding: 0.4rem;
-    border-radius: 0.65rem;
-    background: rgba(12, 14, 18, 0.92);
-    border: 1px solid rgba(185, 229, 255, 0.35);
-    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
-    z-index: 20;
+  position: absolute;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.4rem 0.4rem 0.4rem 0.75rem;
+  transform: translate(-50%, calc(-100% - 14px));
 }
 
-.toolbar-action {
-    border: 1px solid rgba(255, 255, 255, 0.25);
-    background: rgba(255, 255, 255, 0.08);
-    color: #f0f6ff;
-    font-family: 'Audiowide', cursive;
-    font-size: 0.72rem;
-    letter-spacing: 0.04em;
-    padding: 0.35rem 0.55rem;
-    border-radius: 0.5rem;
-    cursor: pointer;
+.busy {
+  position: absolute;
+  right: 1.25rem;
+  bottom: 1rem;
+  color: var(--mr-accent);
+  animation: blink 1s steps(2) infinite;
 }
 
-.toolbar-action:hover {
-    background: rgba(255, 255, 255, 0.15);
-}
-
-.toolbar-action.danger {
-    border-color: rgba(255, 118, 118, 0.45);
-    color: #ffb7b7;
-}
-
-.nav-link {
-    color: white;
-    text-decoration: none;
-}
-
-.nav-link.material-symbols-outlined {
-    font-size: 1.6rem;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    transition: color 0.16s ease, transform 0.16s ease;
-}
-
-.nav-link.material-symbols-outlined:hover {
-    color: #48d7c2;
-    text-decoration: none;
-    transform: scale(1.08);
-}
-
-.start-simulation-btn {
-    background: rgba(32, 168, 120, 0.94);
-    border: none;
-    color: white;
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 2.2rem;
-    height: 2.2rem;
-    border-radius: 50%;
-    margin-left: 1rem;
-    transition: background-color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
-    box-shadow: 0 0 10px rgba(32, 168, 120, 0.45);
-}
-
-.start-simulation-btn:hover {
-    background-color: #26cf93;
-    transform: scale(1.08);
-    box-shadow: 0 0 14px rgba(38, 207, 147, 0.65);
+@keyframes blink {
+  50% {
+    opacity: 0.3;
+  }
 }

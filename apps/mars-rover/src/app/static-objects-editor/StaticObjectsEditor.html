@@ -9,16 +9,19 @@
   <div class="loading"></div>
 }
 @if (selectionToolbarPosition(); as toolbarPos) {
-  <div
-    class="selection-toolbar"
-    [style.left.px]="toolbarPos.left"
-    [style.top.px]="toolbarPos.top"
-  >
-    <button type="button" class="toolbar-action danger" (click)="deleteSelection()">Delete</button>
+  <div class="selection-toolbar hud-panel" [style.left.px]="toolbarPos.left" [style.top.px]="toolbarPos.top">
+    <span class="hud-label">{{ selection()?.type }}</span>
+    <button type="button" class="hud-button danger" (click)="deleteSelection()">
+      <span class="material-symbols-outlined" aria-hidden="true">delete</span>Delete
+    </button>
   </div>
 }
-<nav>
-    <a routerLink="/maps" class="nav-link material-symbols-outlined" title="Home">home</a>
+<header class="hud-panel">
+  <a routerLink="/maps" class="hud-button" aria-label="Back to maps" title="Back to maps">
+    <span class="material-symbols-outlined" aria-hidden="true">home</span>
+  </a>
+  <label class="name">
+    <span class="hud-label">Map</span>
     <input
       #nameInput
       type="text"
@@ -27,12 +30,20 @@
       (blur)="submitRename()"
       (keydown.enter)="nameInput.blur()"
       (keydown.escape)="resetRename()"
-      title="Map Name"
       placeholder="Enter map name"
     />
     @if (renameForm.name().touched() && renameForm.name().invalid()) {
       <span class="field-error" role="alert">{{ renameForm.name().errors()[0].message }}</span>
     }
-    <button type="button" class="start-simulation-btn material-symbols-outlined" (click)="startSimulation()" title="Start Simulation">play_arrow</button>
-</nav>
+  </label>
+  <span class="stats hud-label">
+    {{ staticObjects()?.nodes?.length ?? 0 }} nodes · {{ staticObjects()?.edges?.length ?? 0 }} edges
+  </span>
+  <button type="button" class="hud-button go start-simulation-btn" (click)="startSimulation()">
+    <span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>Launch
+  </button>
+</header>
 <app-toolbar [selectedTool]="store.toolMode()" (selectTool)="store.setToolMode($event)" />
+@if (store.isBusy()) {
+  <div class="busy hud-label" role="status">Transmitting…</div>
+}
