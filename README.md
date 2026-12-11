@@ -68,6 +68,18 @@ pnpm generate:api
 
 Then review the generated files in `libs/mars-rover-api`.
 
+## WebMCP (AI agent tools)
+
+Every page registers [WebMCP](https://developer.chrome.com/docs/ai/webmcp) tools via `document.modelContext.registerTool`, so a browser agent can drive the app through the same store/API calls as the UI:
+
+| Page | Tools |
+|---|---|
+| `/maps` | `list_maps`, `create_map`, `open_map` |
+| `/editor/:id` | `get_map`, `add_node`, `connect_nodes`, `delete_node`, `rename_map`, `start_simulation` |
+| `/runtime/:id` | `get_vehicle_state`, `drive_to_node`, `stop_simulation` |
+
+Tool inputs are zod schemas (partly the shared API schemas) that are converted to JSON Schema for the agent and validated again before execution. Tools are unregistered when their page is left. The API needs Chrome 160+ (or the WebMCP origin trial token for your domain); elsewhere the registration is a no-op. See `apps/mars-rover/src/app/webmcp/webmcp-tool.ts`.
+
 ## Configuration
 
 The backend reads MongoDB from `MONGO_URL` and defaults to:

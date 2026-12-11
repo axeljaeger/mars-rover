@@ -5,6 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 
 import { StaticObjectsEditorCanvas, type MapSelection } from '../static-objects-editor-canvas/StaticObjectsEditorCanvas';
 import { StaticObjectsEditorStore } from './StaticObjectsEditorStore';
+import { registerEditorTools } from './editor.webmcp';
 import { ToolbarComponent } from '../toolbar/toolbar.component';
 
 @Component({
@@ -17,6 +18,10 @@ import { ToolbarComponent } from '../toolbar/toolbar.component';
 export class StaticObjectsEditor {
   protected readonly store = inject(StaticObjectsEditorStore);
   private readonly router = inject(Router);
+
+  constructor() {
+    registerEditorTools();
+  }
   readonly staticObjectsId = input.required<string>();
 
   protected readonly selection = signal<MapSelection | null>(null);

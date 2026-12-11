@@ -213,6 +213,9 @@ importers:
       vitest:
         specifier: ^4.0.8
         version: 4.1.11(@types/node@26.6.12)(vite@8.4.0(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.5.1)(sass-embedded@1.108.2)(sass@1.108.2)(terser@5.51.2)(yaml@2.9.0))
+      webmcp-types:
+        specifier: 0.2.1
+        version: 0.2.1
       webpack:
         specifier: 5.113.0
         version: 5.113.0(@swc/core@1.16.30(@swc/helpers@0.5.24))(cssnano@7.1.9(postcss@8.5.34))(csso@5.0.5)(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.34)(svgo@4.0.1)(webpack-cli@7.3.3)
@@ -7891,6 +7894,9 @@ packages:
   webidl-conversions@8.0.1:
     resolution: {integrity: sha512-BMhLD/Sw+GbJC21C/UgyaZX41nPt8bUTg+jWyDeg7e7YN4xOM05YPSIXceACnXVtqyEw/LMClUQMtMZ+PGGpqQ==}
     engines: {node: '>=20'}
+
+  webmcp-types@0.2.1:
+    resolution: {integrity: sha512-KhOslVjfP4Oy8QvRPrsSppxiBTs3NyLU2qFPR/IWdwtsxol/o5eOj5TZQf+DXLwmz1bTQ7AliRBAVxZS0MrJWg==}
 
   webpack-cli@7.3.3:
     resolution: {integrity: sha512-oAceugsrptqM8+nPAfIh0MNBAbdm16PnH/+cOoLn1i9LZZU7jztYiqpcQm+ixlM/8lNCNtUPRdg9hYgLdwklsw==}
@@ -15885,6 +15891,8 @@ snapshots:
     optional: true
 
   webidl-conversions@8.0.1: {}
+
+  webmcp-types@0.2.1: {}
 
   webpack-cli@7.3.3(js-yaml@5.5.0)(json5@2.2.3)(webpack@5.113.0):
     dependencies:

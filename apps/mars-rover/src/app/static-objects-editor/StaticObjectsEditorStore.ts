@@ -1,4 +1,4 @@
-import { computed, inject } from '@angular/core';
+import { computed, effect, inject, Injector, type Resource } from '@angular/core';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
 import type { StaticObjectsDto } from '@mars-rover/mars-rover-shared';
 import {
@@ -30,11 +30,27 @@ type EditorState = {
  *
  * Provide it at the routed component so it picks up that route's resources.
  */
+/** Resolves once the resource is no longer loading. */
+function settled(resource: Resource<unknown>, injector: Injector): Promise<void> {
+  return new Promise((resolve) => {
+    const watcher = effect(
+      () => {
+        if (!resource.isLoading()) {
+          watcher.destroy();
+          resolve();
+        }
+      },
+      { injector, manualCleanup: true },
+    );
+  });
+}
+
 export const StaticObjectsEditorStore = signalStore(
   withState<EditorState>({ toolMode: 'select', pendingCommands: 0 }),
   withProps(() => ({
     staticObjectsResource: injectStaticObjectsResource(),
     _api: inject(ApiOptionsService),
+    _injector: inject(Injector),
   })),
   withComputed(({ staticObjectsResource, pendingCommands }) => ({
     staticObjects: computed<StaticObjectsDto | null>(() =>
@@ -49,12 +65,17 @@ export const StaticObjectsEditorStore = signalStore(
       return id;
     };
 
-    /** Runs a command against the loaded map and refreshes the route resource afterwards. */
-    const command = async (run: (id: string) => Promise<unknown>) => {
+    /**
+     * Runs a command against the loaded map, then reloads the route resource and
+     * waits for it, so callers (UI and WebMCP tools) observe the new state.
+     */
+    const command = async <T extends { data: StaticObjectsDto }>(run: (id: string) => Promise<T>): Promise<StaticObjectsDto> => {
       patchState(store, (s) => ({ pendingCommands: s.pendingCommands + 1 }));
       try {
-        await run(requireId());
+        const { data } = await run(requireId());
         store.staticObjectsResource.reload();
+        await settled(store.staticObjectsResource, store._injector);
+        return data;
       } finally {
         patchState(store, (s) => ({ pendingCommands: s.pendingCommands - 1 }));
       }
