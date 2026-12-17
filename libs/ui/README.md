@@ -5,13 +5,14 @@ browse it in Storybook (`pnpm storybook`, section **Design System**).
 
 ## Layers
 
-| Layer      | Where                                        | Use                                                                      |
-| ---------- | -------------------------------------------- | ------------------------------------------------------------------------ |
-| Tokens     | `src/styles/_tokens.scss`                    | `--mr-*` custom properties. Components never use raw colours.            |
-| Fonts      | `src/styles/_fonts.scss`, `src/assets/fonts` | Self-hosted woff2, served at `/fonts/`. No font CDN.                     |
-| Chamfer    | `src/styles/_chamfer.scss`                   | Cut-corner shape **with a border along the cut**.                        |
-| Primitives | `src/styles/_primitives.scss`                | `.hud-panel`, `.hud-button`, `.hud-label`, `.hud-chamfer`.               |
-| Directives | `src/lib/**`                                 | `hudButton` (`variant`, `size`), `hudPanel`: typed API over the classes. |
+| Layer      | Where                                        | Use                                                                                                                                    |
+| ---------- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Tokens     | `src/styles/_tokens.scss`                    | `--mr-*` custom properties. Components never use raw colours.                                                                          |
+| Fonts      | `src/styles/_fonts.scss`, `src/assets/fonts` | Self-hosted woff2, served at `/fonts/`. No font CDN.                                                                                   |
+| Chamfer    | `src/styles/_chamfer.scss`                   | Cut-corner shape **with a border along the cut**.                                                                                      |
+| Primitives | `src/styles/_primitives.scss`                | `.hud-panel`, `.hud-button`, `.hud-badge`, `.hud-label`, `.hud-readout` (`<dl>`), `.hud-range` (`<input type=range>`), `.hud-chamfer`. |
+| Directives | `src/lib/**`                                 | `hudButton` (`variant`, `size`), `hudPanel`, `hudBadge` (`tone`, `live`): typed API over the classes; prefer them in templates.        |
+| Components | `src/lib/meter`                              | `<hud-meter>`: level bar with reserve mark (`role="meter"`), amber near and red at the reserve.                                        |
 
 The app pulls everything in with one line in `apps/mars-rover/src/styles.scss`
 (`@use '../../../libs/ui/src/styles';`); the fonts are copied by the `assets` entry in

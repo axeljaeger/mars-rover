@@ -1,0 +1,83 @@
+:host {
+  --_color: var(--mr-go);
+  display: grid;
+  gap: 0.35rem;
+  min-width: 10rem;
+}
+
+:host(.low) {
+  --_color: var(--mr-warn);
+}
+
+:host(.critical) {
+  --_color: var(--mr-danger);
+}
+
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+}
+
+.label {
+  font-family: var(--mr-font-display);
+  font-size: 0.65rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--mr-text-muted);
+}
+
+.value {
+  font-family: var(--mr-font-mono);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--_color);
+}
+
+.track {
+  position: relative;
+  height: 0.6rem;
+  background: color-mix(in srgb, var(--_color) 14%, transparent);
+  clip-path: polygon(
+    0.3rem 0,
+    100% 0,
+    100% calc(100% - 0.3rem),
+    calc(100% - 0.3rem) 100%,
+    0 100%,
+    0 0.3rem
+  );
+}
+
+.fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(var(--_level) * 100%);
+  background: var(--_color);
+  transition:
+    width var(--mr-ease),
+    background var(--mr-ease);
+}
+
+/* Tick every 10 %, drawn above the fill. */
+.track::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0 calc(10% - 1px),
+    var(--mr-bg) calc(10% - 1px) 10%
+  );
+}
+
+.reserve {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--_reserve) * 100%);
+  width: 2px;
+  margin-left: -1px;
+  z-index: 1;
+  background: var(--mr-text);
+}

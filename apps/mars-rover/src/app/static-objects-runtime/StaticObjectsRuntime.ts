@@ -8,10 +8,11 @@ import { injectStaticObjectsResource } from '../static-objects/static-objects.re
 import { simulationStreamUrl } from '../static-objects/static-objects.urls';
 import { StaticObjectsRuntimeCanvas } from './StaticObjectsRuntimeCanvas';
 import { registerRuntimeTools } from './runtime.webmcp';
+import { HudBadge, HudButton, HudPanel } from '@mars-rover/ui';
 
 @Component({
   selector: 'app-static-objects-runtime',
-  imports: [StaticObjectsRuntimeCanvas],
+  imports: [StaticObjectsRuntimeCanvas, HudBadge, HudButton, HudPanel],
   templateUrl: './StaticObjectsRuntime.html',
   styleUrl: './StaticObjectsRuntime.css',
 })

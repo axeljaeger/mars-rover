@@ -2,7 +2,7 @@
 @for (tool of tools; track tool.mode) {
   <button
     type="button"
-    class="hud-button"
+    hudButton
     [attr.aria-pressed]="selectedTool() === tool.mode"
     [attr.aria-label]="tool.label"
     [title]="tool.label"
