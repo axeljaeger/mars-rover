@@ -83,6 +83,18 @@ describe('evaluateMove', () => {
   });
 });
 
+describe('roughness', () => {
+  it('is zero on a plane and adds cost on bumpy ground', () => {
+    const plane = createCostmap(ramp(10));
+    expect(Math.max(...plane.roughness)).toBeLessThan(1e-4);
+
+    const bumpy = createCostmap(createHeightField(grid, (x, z) => degToGrade(10) * z + ((x / 5 + z / 5) % 2) * 0.5));
+    expect(bumpy.roughness[center]).toBeGreaterThan(0.2);
+    const north = { di: 0, dj: 1 };
+    expect(evaluateMove(bumpy, center, north).cost).toBeGreaterThan(evaluateMove(plane, center, north).cost);
+  });
+});
+
 describe('driveEnergyJ', () => {
   const vehicle = VehicleProfileSchema.parse({});
 

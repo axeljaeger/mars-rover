@@ -25,13 +25,15 @@ export type VehicleProfile = z.output<typeof VehicleProfileSchema>;
 /**
  * How the planner trades distance against energy and comfort.
  * The cost of a move is
- * `distance · length + energyPerKj · energy + tilt · length · ((pitch/maxPitch)² + (roll/maxRoll)²)`.
+ * `distance · length + energyPerKj · energy + tilt · length · ((pitch/maxPitch)² + (roll/maxRoll)²)
+ *  + roughness · length · unevenness`.
  */
 export const CostWeightsSchema = z
   .object({
     distance: z.number().min(0).default(1).describe('Cost per metre driven'),
     energyPerKj: z.number().min(0).default(1).describe('Cost per kJ drawn from the battery'),
     tilt: z.number().min(0).default(1).describe('Penalty per metre at the pitch/roll limit; prefers gentle slopes'),
+    roughness: z.number().min(0).default(2).describe('Penalty per metre driven per metre of local unevenness'),
   })
   .meta({ id: 'CostWeights' });
 
@@ -46,6 +48,8 @@ export type CostmapOptions = z.input<typeof CostmapOptionsSchema>;
 
 /** Everything the planner needs: terrain, its slopes, obstacles and the cost model. */
 export interface Costmap extends SlopeField {
+  /** Local unevenness per node in metres: how far it sticks out of its neighbours' mean. */
+  readonly roughness: Float32Array;
   readonly field: HeightField;
   readonly vehicle: VehicleProfile;
   readonly weights: CostWeights;
@@ -57,7 +61,31 @@ export function createCostmap(field: HeightField, options: CostmapOptions = {}, 
   const { vehicle, weights } = CostmapOptionsSchema.parse(options);
   const n = nodeCount(field.grid);
   if (obstacles && obstacles.length !== n) throw new RangeError(`obstacles must have ${n} entries`);
-  return { field, vehicle, weights, obstacles: obstacles ?? new Uint8Array(n), ...computeSlopeField(field) };
+  return {
+    field,
+    vehicle,
+    weights,
+    obstacles: obstacles ?? new Uint8Array(n),
+    roughness: computeRoughness(field),
+    ...computeSlopeField(field),
+  };
+}
+
+/**
+ * |h − mean of the four direct neighbours| per node. Zero on any plane,
+ * however steep, so it measures bumps, gullies and rubble, not slope.
+ */
+export function computeRoughness({ grid, heights }: HeightField): Float32Array {
+  const { cols, rows } = grid;
+  const roughness = new Float32Array(heights.length);
+  for (let j = 1; j < rows - 1; j++) {
+    for (let i = 1; i < cols - 1; i++) {
+      const n = j * cols + i;
+      const mean = (heights[n - 1] + heights[n + 1] + heights[n - cols] + heights[n + cols]) / 4;
+      roughness[n] = Math.abs(heights[n] - mean);
+    }
+  }
+  return roughness;
 }
 
 export type BlockReason = 'outside' | 'obstacle' | 'pitch' | 'roll';
@@ -121,7 +149,12 @@ export function evaluateMove(costmap: Costmap, from: number, step: GridStep): Mo
   if (reason) return { blocked: reason, cost: Infinity, length, energyJ, pitchDeg, rollDeg };
 
   const tilt = (pitchDeg / vehicle.maxPitchDeg) ** 2 + (rollDeg / vehicle.maxRollDeg) ** 2;
-  const cost = weights.distance * length + (weights.energyPerKj * energyJ) / 1000 + weights.tilt * length * tilt;
+  const unevenness = (costmap.roughness[from] + costmap.roughness[to]) / 2;
+  const cost =
+    weights.distance * length +
+    (weights.energyPerKj * energyJ) / 1000 +
+    weights.tilt * length * tilt +
+    weights.roughness * length * unevenness;
   return { blocked: null, cost, length, energyJ, pitchDeg, rollDeg };
 }
 

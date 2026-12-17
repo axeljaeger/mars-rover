@@ -5,8 +5,10 @@ import { PointerEventTypes } from '@babylonjs/core/Events/pointerEvents';
 import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
 import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
-import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
+import { CreateIcoSphere } from '@babylonjs/core/Meshes/Builders/icoSphereBuilder';
+import '@babylonjs/core/Meshes/thinInstanceMesh';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { CreateTube } from '@babylonjs/core/Meshes/Builders/tubeBuilder';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
@@ -44,12 +46,14 @@ export class TerrainLabCanvas implements OnDestroy {
     base: this.material('base', rgb(sceneTheme.rover), 0.4),
     ore: this.material('ore', rgb(sceneTheme.node), 0.5),
     goal: this.material('goal', rgb(sceneTheme.selected), 1, true),
+    boulder: this.material('boulder', [0.22, 0.17, 0.15], 0),
   };
 
   private terrain: Mesh | null = null;
   private routeMesh: Mesh | null = null;
   private markers: Mesh[] = [];
   private goalMarker: Mesh | null = null;
+  private boulders: Mesh | null = null;
 
   private readonly drawTerrain = effect(() => {
     const costmap = this.costmap();
@@ -75,6 +79,31 @@ export class TerrainLabCanvas implements OnDestroy {
       marker.material = this.materials.ore;
       this.markers.push(marker);
     }
+  });
+
+  /** One thin instance per obstacle node: thousands of rocks in a single draw call. */
+  private readonly drawBoulders = effect(() => {
+    const { field, obstacles } = this.costmap();
+    this.boulders?.dispose();
+    const rock = CreateIcoSphere('boulders', { radius: field.grid.cellSize * 0.55, subdivisions: 1, flat: true }, this.view.scene);
+    rock.material = this.materials.boulder;
+    rock.isPickable = false;
+    const matrices: number[] = [];
+    let seed = 1;
+    const jitter = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+    for (let n = 0; n < obstacles.length; n++) {
+      if (!obstacles[n]) continue;
+      const { i, j } = toCoord(field.grid, n);
+      const { x, z } = nodeToWorld(field.grid, i, j);
+      const s = 0.8 + 0.3 * jitter();
+      Matrix.Compose(
+        new Vector3(s, s * (0.6 + 0.2 * jitter()), s),
+        Quaternion.RotationYawPitchRoll(jitter() * Math.PI, 0, 0),
+        new Vector3(x + jitter(), field.heights[n], z + jitter()),
+      ).copyToArray(matrices, matrices.length);
+    }
+    rock.thinInstanceSetBuffer('matrix', new Float32Array(matrices), 16);
+    this.boulders = rock;
   });
 
   private readonly drawGoal = effect(() => {
