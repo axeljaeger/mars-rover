@@ -41,6 +41,7 @@ Useful URLs:
 - `pnpm test`: run unit tests (backend + shared lib, vitest).
 - `pnpm storybook`: run frontend Storybook (app components + design system).
 - `pnpm build:storybook`: static Storybook build (runs in CI).
+- `node tools/storybook-artifact/snapshot.mjs <storybook-dir> <out.html>`: freezes every story into one self-contained HTML file (static DOM + inlined CSS/fonts, screenshots for canvas stories). `.github/workflows/storybook-artifact.yml` publishes it per PR to the PR's Artifacts tab (GitHub pull request artifacts, preview) and uploads the full Storybook as a workflow artifact.
 - `pnpm generate:api`: regenerate `libs/mars-rover-api` from the running backend OpenAPI spec.
 
 ## WebMCP
