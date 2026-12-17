@@ -17,12 +17,12 @@ export const CraterParamsSchema = z
     sizeM: z.number().min(200).max(8000).default(2000).describe('Edge length of the square map'),
     cellSize: z.number().min(1).max(50).default(5).describe('Grid resolution in metres'),
     diameterM: z.number().positive().default(1500).describe('Rim crest diameter'),
-    depthM: z.number().positive().default(140).describe('Floor depth below the surrounding plain'),
-    rimHeightM: z.number().min(0).default(40).describe('Rim crest height above the plain'),
+    depthM: z.number().positive().default(220).describe('Floor depth below the surrounding plain'),
+    rimHeightM: z.number().min(0).default(50).describe('Rim crest height above the plain'),
     wallSlopeDeg: z.number().min(5).max(70).default(42).describe('Steepest slope of the cliff wall'),
-    rampSlopeDeg: z.number().min(5).max(70).default(33).describe('Steepest slope of a landslide ramp'),
+    rampSlopeDeg: z.number().min(5).max(70).default(34).describe('Steepest slope of a landslide ramp'),
     ramps: z.int().min(0).max(6).default(2).describe('Number of landslide ramps into the crater'),
-    rampWidthM: z.number().positive().default(200).describe('Width of a ramp at mid-wall'),
+    rampWidthM: z.number().positive().default(160).describe('Width of a ramp at mid-wall'),
     rimIrregularity: z.number().min(0).max(0.2).default(0.03).describe('Relative wobble of the rim radius'),
     roughnessM: z.number().min(0).default(2).describe('Amplitude of small-scale bumps'),
     oreDeposits: z.int().min(0).max(20).default(4),
@@ -66,26 +66,39 @@ const smoothstep = (t: number) => {
   return c * c * (3 - 2 * c);
 };
 
+/** Softplus: a smooth `max(0, x)`. */
+const softplus = (x: number) => (x > 30 ? x : Math.log1p(Math.exp(x)));
+
+/** Rounding of toe and crest, as a fraction of the wall width. */
+const WALL_ROUNDING = 0.08;
+
+/** A straight ramp from 0 to 1 over t ∈ [0, 1] with rounded ends (talus slope). */
+const roundedRamp = (t: number) =>
+  WALL_ROUNDING * (softplus(t / WALL_ROUNDING) - softplus((t - 1) / WALL_ROUNDING));
+const RAMP_SPAN = roundedRamp(1) - roundedRamp(0);
+
 /**
- * Radial width of a smoothstep wall whose steepest point has the given slope.
- * A smoothstep's steepest grade is 1.5 × its average grade.
+ * Radial width of a crater wall whose steepest part has the given slope.
+ * Crater walls are talus slopes at a fairly constant angle, so the wall is a
+ * straight ramp with rounded toe and crest, not an S-curve.
  */
 export function wallWidth(params: { depthM: number; rimHeightM: number }, slopeDeg: number): number {
-  return (1.5 * (params.depthM + params.rimHeightM)) / degToGrade(slopeDeg);
+  return (params.depthM + params.rimHeightM) / (RAMP_SPAN * degToGrade(slopeDeg));
 }
 
 /**
  * Radial crater profile (height in metres at distance `r` from the centre),
  * before noise:
  *
- * - flat floor at `-depth` inside `rimRadius - width`,
- * - a smoothstep wall of the given radial width up to the rim crest,
+ * - floor at `-depth` inside `rimRadius - width`,
+ * - a wall of the given radial width up to the rim crest,
  * - outside the rim an ejecta blanket falling off with `(R / r)³`.
  */
 export function craterProfile(params: CraterParams, r: number, width: number, rimRadius = params.diameterM / 2): number {
   if (r >= rimRadius) return params.rimHeightM * (rimRadius / r) ** 3;
   const t = (r - (rimRadius - width)) / width;
-  return -params.depthM + (params.depthM + params.rimHeightM) * smoothstep(t);
+  const wall = (roundedRamp(t) - roundedRamp(0)) / RAMP_SPAN;
+  return -params.depthM + (params.depthM + params.rimHeightM) * Math.max(0, wall);
 }
 
 /** Smallest absolute difference between two angles, in radians. */
@@ -125,7 +138,7 @@ export function generateCrater(input: z.input<typeof CraterParamsSchema> = {}): 
     let best = 0;
     for (const rampAngle of rampAngles) {
       const offset = angleBetween(angle, rampAngle) * midWall - params.rampWidthM / 2;
-      best = Math.max(best, 1 - smoothstep(offset / 60 + 0.5));
+      best = Math.max(best, 1 - smoothstep(offset / 50 + 0.5));
     }
     return best;
   };

@@ -8,7 +8,7 @@ imports — the same code runs in the browser, on the server and in tests.
 - `height-field.ts` – heights per node (`Float32Array`), bilinear sampling, JSON schema.
 - `slope.ts` – per-node gradient and slope angle.
 - `noise.ts` – seeded random numbers and value noise (deterministic maps).
-- `crater.ts` – procedural crater map (zod params): cliff wall with a few landslide ramps that are drivable but too steep to take head-on, ore on the floor, levelled landing pad outside the rim.
+- `crater.ts` – procedural crater map (zod params, ~1.5 km, ~270 m deep): talus-slope cliff wall with a few landslide ramps that are drivable but too steep to take head-on, ore on the floor, levelled landing pad outside the rim.
 - `costmap.ts` – vehicle profile and cost weights (zod), `evaluateMove()` with
   pitch/roll limits and energy, `costLowerBound()` for A*.
 - `astar.ts` – `findPath()`: A* over the grid (16-neighbourhood) with the costmap's
