@@ -70,6 +70,17 @@ describe('evaluateMove', () => {
     expect(evaluateMove(rocky, center, east).blocked).toBe('obstacle');
     expect(evaluateMove(rocky, toIndex(grid, 20, 0), east).blocked).toBe('outside');
   });
+
+  it('does not let diagonal or knight moves slip past obstacles', () => {
+    const obstacles = new Uint8Array(grid.cols * grid.rows);
+    obstacles[toIndex(grid, 11, 10)] = 1;
+    const rocky = createCostmap(ramp(0), {}, obstacles);
+    expect(evaluateMove(rocky, center, { di: 1, dj: 1 }).blocked).toBe('obstacle');
+    expect(evaluateMove(rocky, center, { di: 2, dj: 1 }).blocked).toBe('obstacle');
+    expect(evaluateMove(rocky, center, { di: 2, dj: -1 }).blocked).toBe('obstacle');
+    expect(evaluateMove(rocky, center, { di: -1, dj: 1 }).blocked).toBeNull();
+    expect(evaluateMove(rocky, center, { di: 1, dj: 2 }).blocked).toBeNull();
+  });
 });
 
 describe('driveEnergyJ', () => {

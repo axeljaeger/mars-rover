@@ -101,7 +101,7 @@ export function evaluateMove(costmap: Costmap, from: number, step: GridStep): Mo
   const tj = j + step.dj;
   if (!inBounds(grid, ti, tj)) return blocked('outside');
   const to = toIndex(grid, ti, tj);
-  if (costmap.obstacles[from] || costmap.obstacles[to]) return blocked('obstacle');
+  if (costmap.obstacles[from] || costmap.obstacles[to] || crossesObstacle(costmap, i, j, step)) return blocked('obstacle');
 
   const run = Math.hypot(step.di, step.dj) * grid.cellSize;
   const rise = heights[to] - heights[from];
@@ -123,6 +123,24 @@ export function evaluateMove(costmap: Costmap, from: number, step: GridStep): Mo
   const tilt = (pitchDeg / vehicle.maxPitchDeg) ** 2 + (rollDeg / vehicle.maxRollDeg) ** 2;
   const cost = weights.distance * length + (weights.energyPerKj * energyJ) / 1000 + weights.tilt * length * tilt;
   return { blocked: null, cost, length, energyJ, pitchDeg, rollDeg };
+}
+
+/**
+ * Diagonal and knight moves pass between nodes. Without this check they would
+ * cut corners of obstacles, or jump clean over a one-node-thick wall.
+ */
+function crossesObstacle({ obstacles, field: { grid } }: Costmap, i: number, j: number, { di, dj }: GridStep): boolean {
+  const ai = Math.abs(di);
+  const aj = Math.abs(dj);
+  if (ai + aj < 2) return false;
+  // Nodes the straight line from (i, j) to (i + di, j + dj) brushes past.
+  const touched =
+    ai === 2
+      ? [[i + di / 2, j], [i + di / 2, j + dj]]
+      : aj === 2
+        ? [[i, j + dj / 2], [i + di, j + dj / 2]]
+        : [[i + di, j], [i, j + dj]];
+  return touched.some(([ti, tj]) => obstacles[toIndex(grid, ti, tj)] === 1);
 }
 
 function blocked(reason: BlockReason): MoveEvaluation {
