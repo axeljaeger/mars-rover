@@ -52,6 +52,19 @@ describe('findPath on simple terrain', () => {
     expect(path?.nodes).toHaveLength(5);
   });
 
+  it('charges turns, so a detour-free route keeps its heading', () => {
+    const straight = findPath(createCostmap(flat), at(2, 2), at(20, 11));
+    const headings = new Set<string>();
+    const nodes = straight?.nodes ?? [];
+    for (let k = 1; k < nodes.length; k++) headings.add(String(nodes[k] - nodes[k - 1]));
+    // 18 × 9 cells is exactly one knight-move direction: no zig-zag between two headings.
+    expect(headings.size).toBe(1);
+  });
+
+  it('can plan without heading state', () => {
+    expect(findPath(createCostmap(flat), at(2, 5), at(20, 5), { turnPenalty: 0 })?.length).toBeCloseTo(90);
+  });
+
   it('gives up after maxExpansions', () => {
     expect(findPath(createCostmap(flat), at(0, 0), at(29, 29), { maxExpansions: 10 })).toBeNull();
   });
@@ -74,6 +87,20 @@ describe('findPath in the crater', () => {
       // Nobody told the planner about serpentines: they emerge from the costs.
       expect(countSwitchbacks(grid, path?.nodes ?? [], crater.center, wall), ore.id).toBeGreaterThanOrEqual(2);
     }
+  });
+
+  it('turn penalty trades grid jitter for long traverses across the whole ramp', () => {
+    const costmap = createCostmap(crater.field);
+    const goal = nearestNode(grid, crater.ore[0]);
+    const jittery = findPath(costmap, start, goal, { turnPenalty: 0 });
+    const serpentine = findPath(costmap, start, goal);
+    const turns = (nodes: readonly number[]) => {
+      let count = 0;
+      for (let k = 2; k < nodes.length; k++) if (nodes[k] - nodes[k - 1] !== nodes[k - 1] - nodes[k - 2]) count++;
+      return count;
+    };
+    expect(turns(serpentine?.nodes ?? [])).toBeLessThan(turns(jittery?.nodes ?? []) * 0.7);
+    expect(countSwitchbacks(grid, serpentine?.nodes ?? [], crater.center, wall)).toBeGreaterThanOrEqual(3);
   });
 
   it('drives (almost) straight down when the vehicle could climb the ramp head-on', () => {
