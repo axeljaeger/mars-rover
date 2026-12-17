@@ -6,17 +6,21 @@ import {
   findPath,
   generateCrater,
   nearestNode,
+  planMission,
+  type OreDeposit,
   type WorldPoint,
 } from '@mars-rover/terrain';
 import { TerrainLabCanvas } from './TerrainLabCanvas';
 import { slopeColors, traversableSlopeDeg } from './terrain-mesh';
 
+const isDeposit = (point: WorldPoint): point is OreDeposit => 'radiusM' in point;
+
 const css = ([r, g, b]: readonly number[]) => `rgb(${r * 255} ${g * 255} ${b * 255})`;
 
 /**
  * Debug view for the terrain planner (route `/lab/crater`): procedural crater,
- * slope classes for the current vehicle limits, and the A* route from the
- * base to the selected goal. Everything runs in the browser on the
+ * slope classes for the current vehicle limits, and the trip from the base:
+ * A* route out, meander sweep of the selected ore field, A* route home. Everything runs in the browser on the
  * framework-free `@mars-rover/terrain` lib.
  */
 @Component({
@@ -44,14 +48,24 @@ export class TerrainLab {
   /** Defaults to the first ore deposit whenever a new crater is generated. */
   protected readonly goal = linkedSignal<WorldPoint>(() => this.crater().ore[0] ?? this.crater().center);
 
+  /**
+   * An ore deposit as goal plans a whole trip (out, sweep, home);
+   * any other point just the route there.
+   */
   protected readonly plan = computed(() => {
-    const { field } = this.crater();
+    const { field, base, center } = this.crater();
+    const goal = this.goal();
+    const pathOptions = { turnPenalty: this.turnPenalty() };
     const started = performance.now();
-    const path = findPath(this.costmap(), nearestNode(field.grid, this.crater().base), nearestNode(field.grid, this.goal()), {
-      turnPenalty: this.turnPenalty(),
-    });
+    const mission = isDeposit(goal)
+      ? planMission(this.costmap(), base, { center: goal, radiusM: goal.radiusM }, { path: pathOptions })
+      : null;
+    const path = mission
+      ? mission.outbound
+      : findPath(this.costmap(), nearestNode(field.grid, base), nearestNode(field.grid, goal), pathOptions);
     const ms = performance.now() - started;
-    return { path, ms, switchbacks: path ? countSwitchbacks(field.grid, path.nodes, this.crater().center, { band: [250, 760] }) : 0 };
+    const switchbacks = path ? countSwitchbacks(field.grid, path.nodes, center, { band: [250, 760] }) : 0;
+    return { path, mission, ms, switchbacks };
   });
 
   protected readonly legend = computed(() => [

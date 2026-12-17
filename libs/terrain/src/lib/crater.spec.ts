@@ -109,6 +109,12 @@ describe('generateCrater', () => {
     expect(offset).toBeLessThan(0.2);
   });
 
+  it('keeps ore fields apart', () => {
+    for (const a of crater.ore)
+      for (const b of crater.ore)
+        if (a !== b) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(a.radiusM + b.radiusM);
+  });
+
   it('puts ore on the gentle crater floor', () => {
     expect(crater.ore).toHaveLength(4);
     for (const deposit of crater.ore) {

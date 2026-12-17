@@ -36,6 +36,9 @@ export class TerrainLabCanvas implements OnDestroy {
   readonly ore = input<readonly OreDeposit[]>([]);
   readonly goal = input<WorldPoint | null>(null);
   readonly route = input<readonly number[] | null>(null);
+  /** Meander over the ore field, in world points. */
+  readonly sweep = input<readonly WorldPoint[] | null>(null);
+  readonly homeRoute = input<readonly number[] | null>(null);
   readonly pointPicked = output<WorldPoint>();
 
   private readonly canvas: HTMLCanvasElement = inject(ElementRef).nativeElement;
@@ -47,10 +50,14 @@ export class TerrainLabCanvas implements OnDestroy {
     ore: this.material('ore', rgb(sceneTheme.node), 0.5),
     goal: this.material('goal', rgb(sceneTheme.selected), 1, true),
     boulder: this.material('boulder', [0.22, 0.17, 0.15], 0),
+    sweep: this.material('sweep', rgb(sceneTheme.node), 1, true),
+    home: this.material('home', rgb(sceneTheme.selected), 1, true),
   };
 
   private terrain: Mesh | null = null;
   private routeMesh: Mesh | null = null;
+  private sweepMesh: Mesh | null = null;
+  private homeMesh: Mesh | null = null;
   private markers: Mesh[] = [];
   private goalMarker: Mesh | null = null;
   private boulders: Mesh | null = null;
@@ -78,6 +85,14 @@ export class TerrainLabCanvas implements OnDestroy {
       marker.position.set(deposit.x, heightAt(costmap.field, deposit) + LIFT, deposit.z);
       marker.material = this.materials.ore;
       this.markers.push(marker);
+
+      const ring = Array.from({ length: 49 }, (_, k) => {
+        const a = (k / 48) * 2 * Math.PI;
+        const p = { x: deposit.x + Math.cos(a) * deposit.radiusM, z: deposit.z + Math.sin(a) * deposit.radiusM };
+        return new Vector3(p.x, heightAt(costmap.field, p) + 1, p.z);
+      });
+      const outline = this.tube(`${deposit.id}-field`, ring, 0.5, this.materials.ore);
+      if (outline) this.markers.push(outline);
     }
   });
 
@@ -120,20 +135,41 @@ export class TerrainLabCanvas implements OnDestroy {
   });
 
   private readonly drawRoute = effect(() => {
-    const nodes = this.route();
-    const { field } = this.costmap();
     this.routeMesh?.dispose();
-    this.routeMesh = null;
-    if (!nodes || nodes.length < 2) return;
-    const path = nodes.map((n) => {
+    this.routeMesh = this.tube('route', this.nodesToPath(this.route(), LIFT), 2.5, this.materials.route);
+  });
+
+  /** The way home is drawn a little higher, so it stays visible where it shares the way out. */
+  private readonly drawHomeRoute = effect(() => {
+    this.homeMesh?.dispose();
+    this.homeMesh = this.tube('home', this.nodesToPath(this.homeRoute(), LIFT + 3), 1.6, this.materials.home);
+  });
+
+  private readonly drawSweep = effect(() => {
+    const points = this.sweep();
+    const { field } = this.costmap();
+    this.sweepMesh?.dispose();
+    const path = points?.map((p) => new Vector3(p.x, heightAt(field, p) + 0.8, p.z)) ?? null;
+    this.sweepMesh = this.tube('sweep', path, 0.6, this.materials.sweep);
+  });
+
+  private nodesToPath(nodes: readonly number[] | null, lift: number): Vector3[] | null {
+    if (!nodes) return null;
+    const { field } = this.costmap();
+    return nodes.map((n) => {
       const { i, j } = toCoord(field.grid, n);
       const { x, z } = nodeToWorld(field.grid, i, j);
-      return new Vector3(x, field.heights[n] + LIFT, z);
+      return new Vector3(x, field.heights[n] + lift, z);
     });
-    this.routeMesh = CreateTube('route', { path, radius: 2.5, tessellation: 6 }, this.view.scene);
-    this.routeMesh.material = this.materials.route;
-    this.routeMesh.isPickable = false;
-  });
+  }
+
+  private tube(name: string, path: Vector3[] | null, radius: number, material: StandardMaterial): Mesh | null {
+    if (!path || path.length < 2) return null;
+    const mesh = CreateTube(name, { path, radius, tessellation: 6 }, this.view.scene);
+    mesh.material = material;
+    mesh.isPickable = false;
+    return mesh;
+  }
 
   constructor() {
     const { scene } = this.view;
