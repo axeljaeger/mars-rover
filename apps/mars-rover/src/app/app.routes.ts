@@ -23,5 +23,9 @@ export const appRoutes: Route[] = [
     loadComponent: () =>
       import('./static-objects-runtime/StaticObjectsRuntime').then((m) => m.StaticObjectsRuntime),
   },
+  {
+    path: 'lab/crater',
+    loadComponent: () => import('./terrain-lab/TerrainLab').then((m) => m.TerrainLab),
+  },
   { path: '', redirectTo: '/maps', pathMatch: 'full' },
 ];
