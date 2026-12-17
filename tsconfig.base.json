@@ -17,7 +17,8 @@
     "paths": {
       "@mars-rover-api": ["libs/mars-rover-api/src/lib/index.ts"],
       "@mars-rover-api/*": ["libs/mars-rover-api/src/lib/*"],
-      "@mars-rover/mars-rover-shared": ["./libs/mars-rover-shared/src/index.ts"]
+      "@mars-rover/mars-rover-shared": ["./libs/mars-rover-shared/src/index.ts"],
+      "@mars-rover/terrain": ["./libs/terrain/src/index.ts"]
     },
     "strict": false,
     "noUncheckedSideEffectImports": false,
