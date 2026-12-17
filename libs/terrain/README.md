@@ -15,6 +15,10 @@ imports — the same code runs in the browser, on the server and in tests.
 - `astar.ts` – `findPath()`: A* over (node, heading) states (16-neighbourhood, turn penalty) with the costmap's
   direction-dependent costs. It knows nothing about serpentines; they emerge
   because head-on moves down a ramp exceed the pitch limit.
+- `coverage.ts` – `planCoverage()`: meander (boustrophedon) sweep of a disc-shaped
+  ore field; tries lane directions and prices them with the vehicle model, so lanes
+  follow the contour lines on a slope; lanes split around boulders, A* detours.
+- `mission.ts` – `planMission()`: out (A*), sweep, home (separate A*, costs are directional).
 - `route-shape.ts` – `countSwitchbacks()`, used by tests to prove that they do.
 
 Conventions: `x` = east, `z` = north, height = `y`, metres and degrees.

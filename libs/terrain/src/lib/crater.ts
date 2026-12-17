@@ -50,6 +50,7 @@ export const OreDepositSchema = z
     x: z.number().finite(),
     z: z.number().finite(),
     tonnes: z.number().positive(),
+    radiusM: z.number().positive().default(30).describe('Radius of the ore field to sweep'),
   })
   .meta({ id: 'OreDeposit' });
 
@@ -199,16 +200,22 @@ export function generateCrater(input: z.input<typeof CraterParamsSchema> = {}): 
   }
 
   // Ore on the far half of the floor: every trip has to get down the wall.
+  // Fields keep a gap between each other, so every sweep is its own job.
   const ore: OreDeposit[] = [];
-  for (let n = 0; n < params.oreDeposits; n++) {
+  for (let n = 0, attempts = 0; n < params.oreDeposits && attempts < 200; attempts++) {
     const angle = baseAngle + Math.PI + (random() - 0.5) * Math.PI;
     const r = floorRadius * (0.2 + 0.5 * random());
-    ore.push({
+    const tonnes = Math.round(20 + 40 * random());
+    const deposit = {
       id: `ore-${n + 1}`,
       x: Math.round(Math.cos(angle) * r),
       z: Math.round(Math.sin(angle) * r),
-      tonnes: Math.round(20 + 40 * random()),
-    });
+      tonnes,
+      radiusM: Math.round(15 + tonnes / 2),
+    };
+    if (ore.some((o) => Math.hypot(o.x - deposit.x, o.z - deposit.z) < o.radiusM + deposit.radiusM + 30)) continue;
+    ore.push(deposit);
+    n++;
   }
 
   // Keep the ore sites themselves clear of boulders.
