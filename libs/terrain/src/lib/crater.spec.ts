@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CraterParamsSchema, craterProfile, generateCrater } from './crater';
+import { CraterParamsSchema, craterProfile, generateCrater, wallWidth } from './crater';
 import { nearestNode } from './grid';
 import { heightAt, heightRange } from './height-field';
 import { fractalNoise, seededRandom } from './noise';
@@ -26,11 +26,20 @@ describe('noise', () => {
 
 describe('craterProfile', () => {
   const params = CraterParamsSchema.parse({});
+  const width = wallWidth(params, params.wallSlopeDeg);
+  const rim = params.diameterM / 2;
+
   it('has a flat floor, a rim crest and an ejecta blanket', () => {
-    expect(craterProfile(params, 0)).toBe(-params.depthM);
-    expect(craterProfile(params, params.floorDiameterM / 2)).toBe(-params.depthM);
-    expect(craterProfile(params, params.diameterM / 2)).toBe(params.rimHeightM);
-    expect(craterProfile(params, params.diameterM)).toBeCloseTo(params.rimHeightM / 8);
+    expect(craterProfile(params, 0, width)).toBe(-params.depthM);
+    expect(craterProfile(params, rim - width, width)).toBe(-params.depthM);
+    expect(craterProfile(params, rim, width)).toBe(params.rimHeightM);
+    expect(craterProfile(params, 2 * rim, width)).toBeCloseTo(params.rimHeightM / 8);
+  });
+
+  it('reaches the requested steepest slope at mid-wall', () => {
+    const r = rim - width / 2;
+    const grade = (craterProfile(params, r + 0.5, width) - craterProfile(params, r - 0.5, width)) / 1;
+    expect((Math.atan(grade) * 180) / Math.PI).toBeCloseTo(params.wallSlopeDeg, 1);
   });
 });
 
@@ -52,23 +61,35 @@ describe('generateCrater', () => {
     expect(max).toBeLessThan(50);
   });
 
-  it('has a wall too steep to climb head-on with a 25° limit, but not a cliff', () => {
-    let steepest = 0;
-    for (let a = 0; a < 360; a += 15) {
-      const rad = (a * Math.PI) / 180;
-      let lineMax = 0;
-      for (let r = 350; r <= 760; r += 10) lineMax = Math.max(lineMax, slopeAt(Math.cos(rad) * r, Math.sin(rad) * r));
-      // Every radial line crosses the wall above the limit, so there is no straight way in.
-      expect(lineMax, `wall at ${a}°`).toBeGreaterThan(27);
-      steepest = Math.max(steepest, lineMax);
+  /** Steepest slope met when walking straight from the floor over the wall in direction `deg`. */
+  const steepestOnRadial = (deg: number) => {
+    const rad = (deg * Math.PI) / 180;
+    let max = 0;
+    for (let r = 250; r <= 780; r += 10) max = Math.max(max, slopeAt(Math.cos(rad) * r, Math.sin(rad) * r));
+    return max;
+  };
+
+  it('is walled by cliffs that no vehicle with a 25°/30° limit can drive', () => {
+    const rampDirections = crater.rampAngles.map((a) => (a * 180) / Math.PI);
+    for (let deg = 0; deg < 360; deg += 10) {
+      const nearRamp = rampDirections.some((r) => Math.abs(((deg - r + 540) % 360) - 180) < 30);
+      if (!nearRamp) expect(steepestOnRadial(deg), `wall at ${deg}°`).toBeGreaterThan(40);
     }
-    expect(steepest).toBeLessThan(40);
+  });
+
+  it('has ramps that are drivable, but too steep to drive straight down', () => {
+    expect(crater.rampAngles).toHaveLength(2);
+    for (const angle of crater.rampAngles) {
+      const steepest = steepestOnRadial((angle * 180) / Math.PI);
+      expect(steepest).toBeGreaterThan(28);
+      expect(steepest).toBeLessThan(36);
+    }
   });
 
   it('puts ore on the gentle crater floor', () => {
     expect(crater.ore).toHaveLength(4);
     for (const deposit of crater.ore) {
-      expect(Math.hypot(deposit.x, deposit.z)).toBeLessThan(crater.params.floorDiameterM / 2);
+      expect(Math.hypot(deposit.x, deposit.z)).toBeLessThan(crater.params.diameterM / 2 - wallWidth(crater.params, crater.params.wallSlopeDeg));
       expect(heightAt(crater.field, deposit)).toBeLessThan(-crater.params.depthM + 10);
       expect(slopeAt(deposit.x, deposit.z)).toBeLessThan(8);
     }
@@ -83,7 +104,7 @@ describe('generateCrater', () => {
   });
 
   it('validates parameters', () => {
-    expect(CraterParamsSchema.safeParse({ floorDiameterM: 2000 }).success).toBe(false);
+    expect(CraterParamsSchema.safeParse({ rampSlopeDeg: 10 }).success).toBe(false);
     expect(CraterParamsSchema.safeParse({ baseDistanceM: 990 }).success).toBe(false);
   });
 });

@@ -2,11 +2,14 @@ import { z } from 'zod';
 import { GridSpecSchema, type WorldPoint } from './grid';
 import { createHeightField, type HeightField } from './height-field';
 import { fractalNoise, seededRandom } from './noise';
+import { degToGrade } from './slope';
 
 /**
  * Parameters of the procedural crater map. Defaults give the "Krater" mission:
- * a ~1.5 km simple crater whose wall is too steep to climb head-on, iron ore
- * on its floor and the landed ship outside the rim.
+ * a ~1.5 km simple crater whose wall is a cliff almost all the way round,
+ * except for a few landslide ramps. The ramps are drivable, but too steep to
+ * drive straight down. Iron ore lies on the floor, the landed ship sits
+ * outside the rim.
  */
 export const CraterParamsSchema = z
   .object({
@@ -14,16 +17,22 @@ export const CraterParamsSchema = z
     sizeM: z.number().min(200).max(8000).default(2000).describe('Edge length of the square map'),
     cellSize: z.number().min(1).max(50).default(5).describe('Grid resolution in metres'),
     diameterM: z.number().positive().default(1500).describe('Rim crest diameter'),
-    floorDiameterM: z.number().positive().default(600).describe('Diameter of the flat crater floor'),
     depthM: z.number().positive().default(140).describe('Floor depth below the surrounding plain'),
     rimHeightM: z.number().min(0).default(40).describe('Rim crest height above the plain'),
-    rimIrregularity: z.number().min(0).max(0.2).default(0.04).describe('Relative wobble of the rim radius'),
+    wallSlopeDeg: z.number().min(5).max(70).default(42).describe('Steepest slope of the cliff wall'),
+    rampSlopeDeg: z.number().min(5).max(70).default(32).describe('Steepest slope of a landslide ramp'),
+    ramps: z.int().min(0).max(6).default(2).describe('Number of landslide ramps into the crater'),
+    rampWidthM: z.number().positive().default(220).describe('Width of a ramp at mid-wall'),
+    rimIrregularity: z.number().min(0).max(0.2).default(0.03).describe('Relative wobble of the rim radius'),
     roughnessM: z.number().min(0).default(2).describe('Amplitude of small-scale bumps'),
     oreDeposits: z.int().min(0).max(20).default(4),
     baseDistanceM: z.number().positive().default(900).describe('Distance of the landing pad from the crater centre'),
     padRadiusM: z.number().positive().default(35).describe('Radius of the levelled landing pad'),
   })
-  .refine((p) => p.floorDiameterM < p.diameterM, { message: 'floor must be smaller than the rim', path: ['floorDiameterM'] })
+  .refine((p) => wallWidth(p, p.rampSlopeDeg) < p.diameterM / 2 - 50, {
+    message: 'ramp is too gentle for the crater: its wall would swallow the floor',
+    path: ['rampSlopeDeg'],
+  })
   .refine((p) => p.baseDistanceM + p.padRadiusM < p.sizeM / 2, { message: 'base must lie on the map', path: ['baseDistanceM'] })
   .meta({ id: 'CraterParams' });
 
@@ -47,6 +56,8 @@ export interface CraterMap {
   readonly center: WorldPoint;
   /** Landed ship / home base, on a levelled pad outside the rim. */
   readonly base: WorldPoint;
+  /** Direction (radians, from +x towards +z) of each landslide ramp. */
+  readonly rampAngles: readonly number[];
   readonly ore: readonly OreDeposit[];
 }
 
@@ -56,20 +67,29 @@ const smoothstep = (t: number) => {
 };
 
 /**
+ * Radial width of a smoothstep wall whose steepest point has the given slope.
+ * A smoothstep's steepest grade is 1.5 × its average grade.
+ */
+export function wallWidth(params: { depthM: number; rimHeightM: number }, slopeDeg: number): number {
+  return (1.5 * (params.depthM + params.rimHeightM)) / degToGrade(slopeDeg);
+}
+
+/**
  * Radial crater profile (height in metres at distance `r` from the centre),
  * before noise:
  *
- * - flat floor at `-depth` out to the floor radius,
- * - a smoothstep wall up to the rim crest; its steepest part (mid-wall) has
- *   grade `1.5 · (depth + rim) / wallWidth` – with the defaults ≈ 31°,
+ * - flat floor at `-depth` inside `rimRadius - width`,
+ * - a smoothstep wall of the given radial width up to the rim crest,
  * - outside the rim an ejecta blanket falling off with `(R / r)³`.
  */
-export function craterProfile(params: CraterParams, r: number, rimRadius = params.diameterM / 2): number {
-  const floorRadius = params.floorDiameterM / 2;
+export function craterProfile(params: CraterParams, r: number, width: number, rimRadius = params.diameterM / 2): number {
   if (r >= rimRadius) return params.rimHeightM * (rimRadius / r) ** 3;
-  const t = (r - floorRadius) / (rimRadius - floorRadius);
+  const t = (r - (rimRadius - width)) / width;
   return -params.depthM + (params.depthM + params.rimHeightM) * smoothstep(t);
 }
+
+/** Smallest absolute difference between two angles, in radians. */
+const angleBetween = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
 /** Generates the crater map. Same parameters, same map – byte for byte. */
 export function generateCrater(input: z.input<typeof CraterParamsSchema> = {}): CraterMap {
@@ -86,20 +106,40 @@ export function generateCrater(input: z.input<typeof CraterParamsSchema> = {}): 
 
   const random = seededRandom(params.seed);
   const rimRadius = params.diameterM / 2;
-  const floorRadius = params.floorDiameterM / 2;
+  const cliffWidth = wallWidth(params, params.wallSlopeDeg);
+  const rampWidth = wallWidth(params, params.rampSlopeDeg);
+  const floorRadius = rimRadius - cliffWidth;
+  const midWall = rimRadius - cliffWidth / 2;
 
   const baseAngle = random() * 2 * Math.PI;
   const base = { x: Math.cos(baseAngle) * params.baseDistanceM, z: Math.sin(baseAngle) * params.baseDistanceM };
+
+  // The first ramp lies roughly on the base's side, the others spread around the crater.
+  const rampAngles = Array.from(
+    { length: params.ramps },
+    (_, k) => baseAngle + (k * 2 * Math.PI) / params.ramps + (random() - 0.5) * 0.6,
+  );
+
+  /** 1 inside a ramp, 0 on the cliff, smooth in between. */
+  const rampness = (angle: number) => {
+    let best = 0;
+    for (const rampAngle of rampAngles) {
+      const offset = angleBetween(angle, rampAngle) * midWall - params.rampWidthM / 2;
+      best = Math.max(best, 1 - smoothstep(offset / 60 + 0.5));
+    }
+    return best;
+  };
 
   const ground = (x: number, z: number) => {
     const r = Math.hypot(x, z);
     const angle = Math.atan2(z, x);
     // Rim wobble: a few lobes, so the wall is not perfectly round.
     const wobble = 1 + params.rimIrregularity * fractalNoise(params.seed + 11, Math.cos(angle) * 2 + 5, Math.sin(angle) * 2 + 5, 3);
-    const profile = craterProfile(params, r, rimRadius * wobble);
-    // Bumps fade out on the floor so ore sites stay drivable.
+    const width = cliffWidth + (rampWidth - cliffWidth) * rampness(angle);
+    const profile = craterProfile(params, r, width, rimRadius * wobble);
+    // Bumps fade out on the inner floor so ore sites stay drivable.
     const bumps = params.roughnessM * fractalNoise(params.seed + 23, x / 120, z / 120, 4);
-    const floorCalm = smoothstep((r - floorRadius * 0.6) / (floorRadius * 0.6));
+    const floorCalm = smoothstep((r - floorRadius * 0.5) / (floorRadius * 0.5));
     return profile + bumps * (0.3 + 0.7 * floorCalm);
   };
 
@@ -111,10 +151,11 @@ export function generateCrater(input: z.input<typeof CraterParamsSchema> = {}): 
     return padHeight + (h - padHeight) * blend;
   });
 
+  // Ore on the far half of the floor: every trip has to use a ramp.
   const ore: OreDeposit[] = [];
   for (let n = 0; n < params.oreDeposits; n++) {
-    const angle = baseAngle + Math.PI + ((n - (params.oreDeposits - 1) / 2) * 2 * Math.PI) / Math.max(params.oreDeposits, 3) / 1.5;
-    const r = floorRadius * (0.25 + 0.45 * random());
+    const angle = baseAngle + Math.PI + (random() - 0.5) * Math.PI;
+    const r = floorRadius * (0.2 + 0.5 * random());
     ore.push({
       id: `ore-${n + 1}`,
       x: Math.round(Math.cos(angle) * r),
@@ -123,5 +164,5 @@ export function generateCrater(input: z.input<typeof CraterParamsSchema> = {}): 
     });
   }
 
-  return { params, field, center: { x: 0, z: 0 }, base, ore };
+  return { params, field, center: { x: 0, z: 0 }, base, rampAngles, ore };
 }
