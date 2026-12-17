@@ -1,0 +1,6 @@
+// Entry point of the Mars Rover design system styles.
+// Apps include it once as a global stylesheet (see apps/mars-rover/project.json).
+@use 'fonts';
+@use 'tokens';
+@use 'base';
+@use 'primitives';

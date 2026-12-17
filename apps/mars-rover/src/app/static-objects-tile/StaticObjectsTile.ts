@@ -7,6 +7,7 @@ import type { StaticObjectsDto } from '@mars-rover-api';
   imports: [RouterLink],
   templateUrl: './StaticObjectsTile.html',
   styleUrl: './StaticObjectsTile.css',
+  host: { class: 'hud-chamfer' },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class StaticObjectsTile {

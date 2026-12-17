@@ -1,0 +1,44 @@
+// Mars Rover design tokens: "mission control HUD".
+//
+// Components only use these custom properties (never raw colours), so the
+// whole look can be re-themed here. Colours mirror the SVG map previews
+// rendered by the backend and the Babylon theme in app/babylon/theme.ts.
+
+:root {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --mr-bg: #07090c;
+  --mr-surface: rgb(9 15 19 / 0.78);
+  --mr-surface-strong: rgb(9 15 19 / 0.94);
+  --mr-line: rgb(72 215 194 / 0.28);
+  --mr-line-strong: rgb(72 215 194 / 0.6);
+  --mr-grid: rgb(72 215 194 / 0.05);
+
+  /* Text */
+  --mr-text: #d7fffa;
+  --mr-text-muted: #7fa8a3;
+
+  /* Signal colours */
+  --mr-accent: #48d7c2;
+  --mr-accent-glow: rgb(72 215 194 / 0.45);
+  --mr-go: #2fe39a;
+  --mr-go-glow: rgb(47 227 154 / 0.45);
+  --mr-warn: #f4d35e;
+  --mr-danger: #ff5a4f;
+  --mr-danger-glow: rgb(255 90 79 / 0.5);
+  --mr-mars: #e0703a;
+
+  /* Type */
+  --mr-font-display:
+    'MR Display', 'Eurostile Extended', 'Microgramma', system-ui, sans-serif;
+  --mr-font-ui: 'MR Text', system-ui, sans-serif;
+  --mr-font-mono: ui-monospace, 'SFMono-Regular', Menlo, monospace;
+
+  /* Shape & motion */
+  --mr-cut: 0.6rem; /* chamfered corner size of panels */
+  --mr-cut-small: 0.35rem; /* chamfered corner size of buttons */
+  --mr-border-width: 1px;
+  --mr-radius: 2px;
+  --mr-ease: 160ms cubic-bezier(0.4, 0, 0.2, 1);
+}

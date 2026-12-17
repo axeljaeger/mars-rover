@@ -1,0 +1,107 @@
+@use 'chamfer' as *;
+
+// ---------------------------------------------------------------------------
+// Shared HUD primitives. Plain classes so they work on any element
+// (button, a, section, :host via host class); the Angular directives in
+// libs/ui only add these classes with typed inputs.
+// ---------------------------------------------------------------------------
+
+/** Chamfer on its own, for custom components (e.g. map tiles). */
+.hud-chamfer {
+  @include chamfer();
+}
+
+/** Chamfered translucent panel with a thin accent border. */
+.hud-panel {
+  @include chamfer(var(--mr-cut), var(--mr-border-width), var(--mr-line));
+  background: var(--mr-surface);
+  backdrop-filter: blur(14px);
+}
+
+/** Small uppercase label, e.g. section headings and badges. */
+.hud-label {
+  font-family: var(--mr-font-display);
+  font-size: 0.7rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--mr-text-muted);
+}
+
+/** Button: outline by default, filled on hover. Variants via --_color. */
+.hud-button {
+  --_color: var(--mr-accent);
+  --_glow: var(--mr-accent-glow);
+  @include chamfer(var(--mr-cut-small), var(--mr-border-width), var(--_color));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  box-sizing: border-box;
+  min-width: 2.25rem;
+  min-height: 2.25rem;
+  padding: 0 0.75rem;
+  background: color-mix(in srgb, var(--_color) 12%, transparent);
+  color: var(--_color);
+  font-family: var(--mr-font-display);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  text-transform: uppercase;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background var(--mr-ease),
+    color var(--mr-ease),
+    box-shadow var(--mr-ease);
+
+  &:hover,
+  &[aria-pressed='true'] {
+    background: var(--_color);
+    color: var(--mr-bg);
+    box-shadow: 0 0 1rem var(--_glow);
+  }
+
+  // A rectangular outline would be clipped at the cut corners, so focus is
+  // shown by a thicker, brighter chamfer border instead.
+  &:focus-visible {
+    outline: none;
+    --mr-chamfer-border: 2px;
+    --mr-chamfer-color: var(--mr-text);
+  }
+
+  &:disabled,
+  &[aria-disabled='true'] {
+    opacity: 0.4;
+    cursor: not-allowed;
+    box-shadow: none;
+  }
+
+  &:disabled:hover,
+  &[aria-disabled='true']:hover {
+    background: color-mix(in srgb, var(--_color) 12%, transparent);
+    color: var(--_color);
+  }
+
+  &.go {
+    --_color: var(--mr-go);
+    --_glow: var(--mr-go-glow);
+  }
+
+  &.danger {
+    --_color: var(--mr-danger);
+    --_glow: var(--mr-danger-glow);
+  }
+
+  &.large {
+    --mr-chamfer-cut: var(--mr-cut);
+    background: var(--mr-surface-strong);
+    min-height: 3rem;
+    padding: 0 2rem;
+    font-size: 0.9rem;
+
+    &:hover,
+    &[aria-pressed='true'] {
+      background: var(--_color);
+    }
+  }
+}

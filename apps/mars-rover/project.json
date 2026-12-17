@@ -19,6 +19,11 @@
           {
             "glob": "**/*",
             "input": "apps/mars-rover/public"
+          },
+          {
+            "glob": "*.woff2",
+            "input": "libs/ui/src/assets/fonts",
+            "output": "fonts"
           }
         ],
         "styles": ["apps/mars-rover/src/styles.scss"],
@@ -92,7 +97,8 @@
       "options": {
         "port": 4400,
         "configDir": "apps/mars-rover/.storybook",
-        "browserTarget": "mars-rover:build-storybook"
+        "browserTarget": "mars-rover:build",
+        "styles": ["apps/mars-rover/.storybook/preview.scss"]
       },
       "configurations": {
         "ci": {
@@ -106,7 +112,8 @@
       "options": {
         "outputDir": "dist/storybook/mars-rover",
         "configDir": "apps/mars-rover/.storybook",
-        "browserTarget": "mars-rover:build-storybook"
+        "browserTarget": "mars-rover:build",
+        "styles": ["apps/mars-rover/.storybook/preview.scss"]
       },
       "configurations": {
         "ci": {
