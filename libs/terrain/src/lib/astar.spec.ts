@@ -77,8 +77,8 @@ describe('findPath in the crater', () => {
   const start = nearestNode(grid, crater.base);
   const wall = { band: [250, 760] as const };
 
-  it('reaches every ore deposit within the 25° pitch limit, zig-zagging down a ramp', () => {
-    const costmap = createCostmap(crater.field, { vehicle: { maxPitchDeg: 25 } });
+  it('reaches every ore deposit within the 25° pitch limit, zig-zagging down the gentlest stretch of wall', () => {
+    const costmap = createCostmap(crater.field, { vehicle: { maxPitchDeg: 25 } }, crater.obstacles);
     for (const ore of crater.ore) {
       const path = findPath(costmap, start, nearestNode(grid, ore));
       expect(path, ore.id).not.toBeNull();
@@ -90,7 +90,7 @@ describe('findPath in the crater', () => {
   });
 
   it('turn penalty trades grid jitter for long traverses across the whole ramp', () => {
-    const costmap = createCostmap(crater.field);
+    const costmap = createCostmap(crater.field, {}, crater.obstacles);
     const goal = nearestNode(grid, crater.ore[0]);
     const jittery = findPath(costmap, start, goal, { turnPenalty: 0 });
     const serpentine = findPath(costmap, start, goal);
@@ -104,8 +104,8 @@ describe('findPath in the crater', () => {
   });
 
   it('drives (almost) straight down when the vehicle could climb the ramp head-on', () => {
-    const climber = createCostmap(crater.field, { vehicle: { maxPitchDeg: 40, maxRollDeg: 40 } });
-    const careful = createCostmap(crater.field, { vehicle: { maxPitchDeg: 25 } });
+    const climber = createCostmap(crater.field, { vehicle: { maxPitchDeg: 40, maxRollDeg: 40 } }, crater.obstacles);
+    const careful = createCostmap(crater.field, { vehicle: { maxPitchDeg: 25 } }, crater.obstacles);
     const goal = nearestNode(grid, crater.ore[0]);
     const steep = findPath(climber, start, goal);
     const zigzag = findPath(careful, start, goal);
@@ -114,9 +114,9 @@ describe('findPath in the crater', () => {
     expect(steep?.length).toBeLessThan(zigzag?.length ?? 0);
   });
 
-  it('cannot get in at all through the cliffs if every ramp is removed', () => {
-    const noRamps = generateCrater({ cellSize: 10, ramps: 0 });
-    const costmap = createCostmap(noRamps.field);
+  it('cannot get in at all if the whole wall is cliff', () => {
+    const noRamps = generateCrater({ cellSize: 10, rampSlopeDeg: 44 });
+    const costmap = createCostmap(noRamps.field, {}, noRamps.obstacles);
     expect(findPath(costmap, nearestNode(grid, noRamps.base), nearestNode(grid, noRamps.ore[0]))).toBeNull();
   });
 });

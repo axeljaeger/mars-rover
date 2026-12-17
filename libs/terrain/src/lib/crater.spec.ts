@@ -69,21 +69,44 @@ describe('generateCrater', () => {
     return max;
   };
 
-  it('is walled by cliffs that no vehicle with a 25°/30° limit can drive', () => {
-    const rampDirections = crater.rampAngles.map((a) => (a * 180) / Math.PI);
-    for (let deg = 0; deg < 360; deg += 10) {
-      const nearRamp = rampDirections.some((r) => Math.abs(((deg - r + 540) % 360) - 180) < 30);
-      if (!nearRamp) expect(steepestOnRadial(deg), `wall at ${deg}°`).toBeGreaterThan(40);
-    }
+  it('is mostly cliff, with only a small share of the rim drivable at all', () => {
+    let drivable = 0;
+    for (let deg = 0; deg < 360; deg += 2) if (steepestOnRadial(deg) < 37) drivable++;
+    // 37° is the steepest slope a 25° pitch / 30° roll vehicle can traverse at all.
+    expect(drivable * 2).toBeGreaterThan(5);
+    expect(drivable * 2).toBeLessThan(90);
   });
 
-  it('has ramps that are drivable, but too steep to drive straight down', () => {
-    expect(crater.rampAngles).toHaveLength(2);
-    for (const angle of crater.rampAngles) {
-      const steepest = steepestOnRadial((angle * 180) / Math.PI);
-      expect(steepest).toBeGreaterThan(28);
-      expect(steepest).toBeLessThan(36);
+  it('finds gentler stretches that are still too steep to drive straight down', () => {
+    expect(crater.rampAngles.length).toBeGreaterThan(0);
+    const steepest = steepestOnRadial((crater.rampAngles[0] * 180) / Math.PI);
+    expect(steepest).toBeGreaterThan(28);
+    expect(steepest).toBeLessThan(37);
+  });
+
+  it('roughens the wall with boulders, mostly on steep ground', () => {
+    let wall = 0;
+    let plain = 0;
+    let wallNodes = 0;
+    let plainNodes = 0;
+    for (let k = 0; k < crater.obstacles.length; k++) {
+      if (slope.slopeDeg[k] > 30) {
+        wallNodes++;
+        wall += crater.obstacles[k];
+      } else if (slope.slopeDeg[k] < 5) {
+        plainNodes++;
+        plain += crater.obstacles[k];
+      }
     }
+    expect(wall / wallNodes).toBeGreaterThan(5 * (plain / plainNodes));
+    expect(crater.obstacles[nearestNode(crater.field.grid, crater.base)]).toBe(0);
+    for (const deposit of crater.ore) expect(crater.obstacles[nearestNode(crater.field.grid, deposit)]).toBe(0);
+  });
+
+  it('lands the ship near the gentlest part of the wall', () => {
+    const baseAngle = Math.atan2(crater.base.z, crater.base.x);
+    const offset = Math.abs(Math.atan2(Math.sin(baseAngle - crater.rampAngles[0]), Math.cos(baseAngle - crater.rampAngles[0])));
+    expect(offset).toBeLessThan(0.2);
   });
 
   it('puts ore on the gentle crater floor', () => {

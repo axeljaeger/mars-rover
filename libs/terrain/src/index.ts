@@ -6,3 +6,4 @@ export * from './lib/noise';
 export * from './lib/crater';
 export * from './lib/astar';
 export * from './lib/route-shape';
+export * from './lib/erosion';

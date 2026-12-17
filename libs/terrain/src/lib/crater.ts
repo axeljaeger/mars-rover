@@ -1,15 +1,18 @@
 import { z } from 'zod';
-import { GridSpecSchema, type WorldPoint } from './grid';
+import { thermalErosion } from './erosion';
+import { GridSpecSchema, nearestNode, nodeCount, nodeToWorld, toCoord, type WorldPoint } from './grid';
 import { createHeightField, type HeightField } from './height-field';
-import { fractalNoise, seededRandom } from './noise';
-import { degToGrade } from './slope';
+import { fractalNoise, seededRandom, valueNoise } from './noise';
+import { computeSlopeField, degToGrade } from './slope';
 
 /**
  * Parameters of the procedural crater map. Defaults give the "Krater" mission:
- * a ~1.5 km simple crater whose wall is a cliff almost all the way round,
- * except for a few landslide ramps. The ramps are drivable, but too steep to
- * drive straight down. Iron ore lies on the floor, the landed ship sits
- * outside the rim.
+ * a ~1.5 km simple crater whose wall steepness varies around the rim. Most of
+ * it is cliff; in a few places slumping has left gentler slopes that are
+ * drivable, but too steep to drive straight down. Gullies, scree from thermal
+ * erosion and boulder fields roughen the wall. Nothing marks "the ramp": the
+ * planner has to find the way in. Iron ore lies on the floor, the landed ship
+ * sits outside the rim, near the gentlest part of the wall.
  */
 export const CraterParamsSchema = z
   .object({
@@ -19,10 +22,13 @@ export const CraterParamsSchema = z
     diameterM: z.number().positive().default(1500).describe('Rim crest diameter'),
     depthM: z.number().positive().default(220).describe('Floor depth below the surrounding plain'),
     rimHeightM: z.number().min(0).default(50).describe('Rim crest height above the plain'),
-    wallSlopeDeg: z.number().min(5).max(70).default(42).describe('Steepest slope of the cliff wall'),
-    rampSlopeDeg: z.number().min(5).max(70).default(34).describe('Steepest slope of a landslide ramp'),
-    ramps: z.int().min(0).max(6).default(2).describe('Number of landslide ramps into the crater'),
-    rampWidthM: z.number().positive().default(160).describe('Width of a ramp at mid-wall'),
+    wallSlopeDeg: z.number().min(5).max(70).default(44).describe('Slope of the wall where it is steepest (cliff)'),
+    rampSlopeDeg: z.number().min(5).max(70).default(33).describe('Slope of the wall where it is gentlest (slump)'),
+    gentleShare: z.number().min(0).max(1).default(0.15).describe('Share of the rim with a gentle (slumped) wall'),
+    gullyDepthM: z.number().min(0).default(6).describe('Depth of the erosion gullies running down the wall'),
+    talusDeg: z.number().min(20).max(60).default(40).describe('Angle of repose for thermal erosion'),
+    erosionIterations: z.int().min(0).max(200).default(30),
+    boulderDensity: z.number().min(0).max(0.3).default(0.04).describe('Share of boulder nodes on a steep wall'),
     rimIrregularity: z.number().min(0).max(0.2).default(0.03).describe('Relative wobble of the rim radius'),
     roughnessM: z.number().min(0).default(2).describe('Amplitude of small-scale bumps'),
     oreDeposits: z.int().min(0).max(20).default(4),
@@ -30,7 +36,7 @@ export const CraterParamsSchema = z
     padRadiusM: z.number().positive().default(35).describe('Radius of the levelled landing pad'),
   })
   .refine((p) => wallWidth(p, p.rampSlopeDeg) < p.diameterM / 2 - 50, {
-    message: 'ramp is too gentle for the crater: its wall would swallow the floor',
+    message: 'gentlest wall is too gentle for the crater: it would swallow the floor',
     path: ['rampSlopeDeg'],
   })
   .refine((p) => p.baseDistanceM + p.padRadiusM < p.sizeM / 2, { message: 'base must lie on the map', path: ['baseDistanceM'] })
@@ -56,8 +62,10 @@ export interface CraterMap {
   readonly center: WorldPoint;
   /** Landed ship / home base, on a levelled pad outside the rim. */
   readonly base: WorldPoint;
-  /** Direction (radians, from +x towards +z) of each landslide ramp. */
+  /** Directions (radians, from +x towards +z) where the wall is gentlest; not marked in the terrain. */
   readonly rampAngles: readonly number[];
+  /** 1 = boulder: impassable node. Feed it to `createCostmap()`. */
+  readonly obstacles: Uint8Array;
   readonly ore: readonly OreDeposit[];
 }
 
@@ -101,8 +109,6 @@ export function craterProfile(params: CraterParams, r: number, width: number, ri
   return -params.depthM + (params.depthM + params.rimHeightM) * Math.max(0, wall);
 }
 
-/** Smallest absolute difference between two angles, in radians. */
-const angleBetween = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
 /** Generates the crater map. Same parameters, same map – byte for byte. */
 export function generateCrater(input: z.input<typeof CraterParamsSchema> = {}): CraterMap {
@@ -120,40 +126,46 @@ export function generateCrater(input: z.input<typeof CraterParamsSchema> = {}): 
   const random = seededRandom(params.seed);
   const rimRadius = params.diameterM / 2;
   const cliffWidth = wallWidth(params, params.wallSlopeDeg);
-  const rampWidth = wallWidth(params, params.rampSlopeDeg);
+  const gentleWidth = wallWidth(params, params.rampSlopeDeg);
   const floorRadius = rimRadius - cliffWidth;
-  const midWall = rimRadius - cliffWidth / 2;
 
-  const baseAngle = random() * 2 * Math.PI;
+  // How gentle the wall is, as a smooth function of the direction around the rim.
+  // Noise sampled on a circle is periodic, so there is no seam at ±180°.
+  const angleNoise = (angle: number) => fractalNoise(params.seed + 31, Math.cos(angle) * 1.3 + 10, Math.sin(angle) * 1.3 + 10, 3);
+  const samples = Array.from({ length: 720 }, (_, k) => angleNoise((k / 720) * 2 * Math.PI));
+  const threshold = [...samples].sort((a, b) => a - b)[Math.floor(params.gentleShare * (samples.length - 1))];
+  const gentleness = (angle: number) => 1 - smoothstep((angleNoise(angle) - threshold) / 0.12 + 0.5);
+
+  // Gentlest directions: local minima of the noise that fall into the gentle share.
+  const rampAngles = samples
+    .map((value, k) => ({ value, angle: (k / 720) * 2 * Math.PI, k }))
+    .filter(({ value, k }) => value < threshold && value <= samples[(k + 719) % 720] && value <= samples[(k + 1) % 720])
+    .sort((a, b) => a.value - b.value)
+    .map(({ angle }) => angle);
+
+  // The ship landed near the gentlest wall – the crew picked the spot.
+  const baseAngle = (rampAngles[0] ?? random() * 2 * Math.PI) + (random() - 0.5) * 0.25;
   const base = { x: Math.cos(baseAngle) * params.baseDistanceM, z: Math.sin(baseAngle) * params.baseDistanceM };
-
-  // The first ramp lies roughly on the base's side, the others spread around the crater.
-  const rampAngles = Array.from(
-    { length: params.ramps },
-    (_, k) => baseAngle + (k * 2 * Math.PI) / params.ramps + (random() - 0.5) * 0.6,
-  );
-
-  /** 1 inside a ramp, 0 on the cliff, smooth in between. */
-  const rampness = (angle: number) => {
-    let best = 0;
-    for (const rampAngle of rampAngles) {
-      const offset = angleBetween(angle, rampAngle) * midWall - params.rampWidthM / 2;
-      best = Math.max(best, 1 - smoothstep(offset / 50 + 0.5));
-    }
-    return best;
-  };
 
   const ground = (x: number, z: number) => {
     const r = Math.hypot(x, z);
     const angle = Math.atan2(z, x);
     // Rim wobble: a few lobes, so the wall is not perfectly round.
     const wobble = 1 + params.rimIrregularity * fractalNoise(params.seed + 11, Math.cos(angle) * 2 + 5, Math.sin(angle) * 2 + 5, 3);
-    const width = cliffWidth + (rampWidth - cliffWidth) * rampness(angle);
-    const profile = craterProfile(params, r, width, rimRadius * wobble);
+    const gentle = gentleness(angle);
+    const width = cliffWidth + (gentleWidth - cliffWidth) * gentle;
+    const rim = rimRadius * wobble;
+    const profile = craterProfile(params, r, width, rim);
+    // Gullies: troughs running straight down the wall, deepest mid-wall. They cut the
+    // old cliffs; the slumped, gentler stretches are younger and smoother.
+    const t = (r - (rim - width)) / width;
+    const onWall = t > 0 && t < 1 ? Math.sin(Math.PI * t) : 0;
+    const ridge = 1 - Math.abs(valueNoise(params.seed + 41, (angle * rimRadius) / 35, r / 400));
+    const gully = params.gullyDepthM * onWall * ridge ** 4 * (1 - 0.85 * gentle);
     // Bumps fade out on the inner floor so ore sites stay drivable.
     const bumps = params.roughnessM * fractalNoise(params.seed + 23, x / 120, z / 120, 4);
     const floorCalm = smoothstep((r - floorRadius * 0.5) / (floorRadius * 0.5));
-    return profile + bumps * (0.3 + 0.7 * floorCalm);
+    return profile - gully + bumps * (0.3 + 0.7 * floorCalm);
   };
 
   const padHeight = ground(base.x, base.z);
@@ -164,7 +176,29 @@ export function generateCrater(input: z.input<typeof CraterParamsSchema> = {}): 
     return padHeight + (h - padHeight) * blend;
   });
 
-  // Ore on the far half of the floor: every trip has to use a ramp.
+  const n = nodeCount(grid);
+  const nearBase = new Uint8Array(n);
+  for (let k = 0; k < n; k++) {
+    const { i, j } = toCoord(grid, k);
+    const p = nodeToWorld(grid, i, j);
+    if (Math.hypot(p.x - base.x, p.z - base.z) < params.padRadiusM * 2) nearBase[k] = 1;
+  }
+  thermalErosion(field, { talusDeg: params.talusDeg, iterations: params.erosionIterations, frozen: nearBase });
+
+  // Boulders: rockfall litters steep slopes and the scree at their foot; the plains are mostly clear.
+  const slope = computeSlopeField(field);
+  const obstacles = new Uint8Array(n);
+  for (let k = 0; k < n; k++) {
+    const { i, j } = toCoord(grid, k);
+    const p = nodeToWorld(grid, i, j);
+    const r = Math.hypot(p.x, p.z);
+    const steep = smoothstep((slope.slopeDeg[k] - 15) / 20);
+    const apron = r < floorRadius + 20 && r > floorRadius - 80 ? 0.4 : 0;
+    const density = params.boulderDensity * (0.05 + Math.max(steep, apron));
+    if (!nearBase[k] && random() < density) obstacles[k] = 1;
+  }
+
+  // Ore on the far half of the floor: every trip has to get down the wall.
   const ore: OreDeposit[] = [];
   for (let n = 0; n < params.oreDeposits; n++) {
     const angle = baseAngle + Math.PI + (random() - 0.5) * Math.PI;
@@ -177,5 +211,11 @@ export function generateCrater(input: z.input<typeof CraterParamsSchema> = {}): 
     });
   }
 
-  return { params, field, center: { x: 0, z: 0 }, base, rampAngles, ore };
+  // Keep the ore sites themselves clear of boulders.
+  for (const deposit of ore) {
+    const { i, j } = toCoord(grid, nearestNode(grid, deposit));
+    for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) obstacles[(j + dj) * grid.cols + i + di] = 0;
+  }
+
+  return { params, field, center: { x: 0, z: 0 }, base, rampAngles, obstacles, ore };
 }

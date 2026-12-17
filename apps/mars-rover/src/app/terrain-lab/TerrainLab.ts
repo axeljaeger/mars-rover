@@ -34,10 +34,13 @@ export class TerrainLab {
 
   protected readonly crater = computed(() => generateCrater({ seed: this.seed() }));
   protected readonly costmap = computed(() =>
-    createCostmap(this.crater().field, {
-      vehicle: { maxPitchDeg: this.maxPitchDeg(), maxRollDeg: this.maxRollDeg() },
-    }),
+    createCostmap(
+      this.crater().field,
+      { vehicle: { maxPitchDeg: this.maxPitchDeg(), maxRollDeg: this.maxRollDeg() } },
+      this.crater().obstacles,
+    ),
   );
+  protected readonly boulderCount = computed(() => this.crater().obstacles.reduce((sum, rock) => sum + rock, 0));
   /** Defaults to the first ore deposit whenever a new crater is generated. */
   protected readonly goal = linkedSignal<WorldPoint>(() => this.crater().ore[0] ?? this.crater().center);
 
@@ -58,6 +61,7 @@ export class TerrainLab {
       label: `≤ ${traversableSlopeDeg(this.costmap().vehicle).toFixed(0)}° – diagonal only`,
     },
     { color: css(slopeColors.blocked), label: 'impassable' },
+    { color: 'rgb(56 43 38)', label: `boulders (${this.boulderCount()})` },
   ]);
 
   protected readonly kWh = (joules: number) => (joules / 3.6e6).toFixed(2);
