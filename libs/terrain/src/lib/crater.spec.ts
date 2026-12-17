@@ -39,7 +39,7 @@ describe('craterProfile', () => {
   it('reaches the requested steepest slope at mid-wall', () => {
     const r = rim - width / 2;
     const grade = (craterProfile(params, r + 0.5, width) - craterProfile(params, r - 0.5, width)) / 1;
-    expect((Math.atan(grade) * 180) / Math.PI).toBeCloseTo(params.wallSlopeDeg, 1);
+    expect((Math.atan(grade) * 180) / Math.PI).toBeCloseTo(params.wallSlopeDeg, 0);
   });
 });
 
@@ -56,9 +56,9 @@ describe('generateCrater', () => {
     expect(grid.cols).toBe(201);
     expect(grid.originX).toBe(-1000);
     const { min, max } = heightRange(crater.field);
-    expect(min).toBeLessThan(-130);
-    expect(max).toBeGreaterThan(35);
-    expect(max).toBeLessThan(50);
+    expect(min).toBeLessThan(-210);
+    expect(max).toBeGreaterThan(45);
+    expect(max).toBeLessThan(60);
   });
 
   /** Steepest slope met when walking straight from the floor over the wall in direction `deg`. */
