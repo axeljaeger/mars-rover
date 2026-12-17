@@ -12,6 +12,7 @@
     "../src/**/*.stories.tsx",
     "../src/**/*.stories.mdx",
     "*.js",
-    "*.ts"
+    "*.ts",
+    "../../../libs/ui/src/**/*.stories.ts"
   ]
 }

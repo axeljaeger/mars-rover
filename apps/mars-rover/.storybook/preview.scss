@@ -1,0 +1,3 @@
+// Storybook canvas uses the same design system as the app,
+// without the app's full-viewport overflow lock (docs pages must scroll).
+@use '../../../libs/ui/src/styles';

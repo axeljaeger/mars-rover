@@ -1,9 +1,15 @@
 import type { StorybookConfig } from '@storybook/angular-vite';
 
 const config: StorybookConfig = {
-  stories: ['../src/app/**/*.@(mdx|stories.@(js|jsx|ts|tsx))'],
+  stories: [
+    '../../../libs/ui/src/**/*.@(mdx|stories.@(js|jsx|ts|tsx))',
+    '../src/app/**/*.@(mdx|stories.@(js|jsx|ts|tsx))',
+  ],
   addons: [],
-  staticDirs: ['../public'],
+  staticDirs: [
+    '../public',
+    { from: '../../../libs/ui/src/assets/fonts', to: '/fonts' },
+  ],
   framework: {
     name: '@storybook/angular-vite',
     options: {},

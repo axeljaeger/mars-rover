@@ -1,0 +1,95 @@
+// Chamfered ("cut corner") shape with a border that follows the cut.
+//
+// The old version clipped a normal CSS border with clip-path, which cuts the
+// border away exactly at the diagonal corners. This mixin never clips a border:
+//
+// * Modern browsers (`corner-shape: bevel`, Chrome 139+): the element gets a
+//   real bevelled shape via border-radius + corner-shape. Background,
+//   backdrop-filter, box-shadow glow and the border overlay all follow it.
+// * Fallback (Firefox, Safari today): the element is clipped to an octagon and
+//   the border is painted by an overlay that is clipped to a *frame* polygon
+//   (outer outline + inner outline in reverse order), so the diagonals get a
+//   border of the same visual thickness as the straight edges.
+//
+// The border lives on ::after, not on the box itself, so it never changes the
+// layout, sits above absolutely positioned children (e.g. tile previews) and
+// can get thicker on focus without anything moving.
+//
+// Knobs (custom properties, settable from plain component CSS):
+//   --mr-chamfer-cut     size of the cut (top-left and bottom-right corner)
+//   --mr-chamfer-border  border width
+//   --mr-chamfer-color   border colour
+
+// Distance the inner outline moves along an edge for a 45° cut: b * (√2 - 1).
+$-diag: 0.41421356;
+
+@mixin chamfer(
+  $cut: var(--mr-cut),
+  $border: var(--mr-border-width),
+  $color: var(--mr-line)
+) {
+  --mr-chamfer-cut: #{$cut};
+  --mr-chamfer-border: #{$border};
+  --mr-chamfer-color: #{$color};
+
+  --_c: var(--mr-chamfer-cut);
+  --_b: var(--mr-chamfer-border);
+  --_i: calc(var(--_c) + var(--_b) * #{$-diag});
+
+  border: 0;
+  clip-path: polygon(
+    var(--_c) 0,
+    100% 0,
+    100% calc(100% - var(--_c)),
+    calc(100% - var(--_c)) 100%,
+    0 100%,
+    0 var(--_c)
+  );
+
+  // Containing block for the border overlay. Elements that are absolutely
+  // positioned themselves just override this.
+  position: relative;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background: var(--mr-chamfer-color);
+    transition: background var(--mr-ease);
+    // Outer outline clockwise, then the inner outline counter-clockwise:
+    // with the default non-zero fill rule only the ring between them is filled.
+    clip-path: polygon(
+      var(--_c) 0,
+      100% 0,
+      100% calc(100% - var(--_c)),
+      calc(100% - var(--_c)) 100%,
+      0 100%,
+      0 var(--_c),
+      var(--_c) 0,
+      var(--_i) var(--_b),
+      var(--_b) var(--_i),
+      var(--_b) calc(100% - var(--_b)),
+      calc(100% - var(--_i)) calc(100% - var(--_b)),
+      calc(100% - var(--_b)) calc(100% - var(--_i)),
+      calc(100% - var(--_b)) var(--_b),
+      var(--_i) var(--_b)
+    );
+  }
+
+  @supports (corner-shape: bevel) {
+    clip-path: none;
+    border-radius: var(--_c) 0;
+    corner-shape: bevel;
+
+    &::after {
+      background: none;
+      clip-path: none;
+      border: var(--_b) solid var(--mr-chamfer-color);
+      border-radius: inherit;
+      corner-shape: bevel;
+      transition: border-color var(--mr-ease);
+    }
+  }
+}

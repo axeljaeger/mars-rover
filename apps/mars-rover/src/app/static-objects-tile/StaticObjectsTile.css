@@ -1,32 +1,19 @@
 :host {
-  --_cut: 1rem;
+  /* Shape and border come from the design system's .hud-chamfer. */
+  --mr-chamfer-cut: 1rem;
   position: relative;
   display: block;
   width: 14rem;
   aspect-ratio: 3 / 2;
   overflow: hidden;
   background: var(--mr-surface-strong);
-  clip-path: polygon(var(--_cut) 0, 100% 0, 100% calc(100% - var(--_cut)), calc(100% - var(--_cut)) 100%, 0 100%, 0 var(--_cut));
   transition: box-shadow var(--mr-ease), transform var(--mr-ease);
-}
-
-/* Corner brackets, drawn on top of the preview. */
-:host::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  border: 1px solid var(--mr-line);
-  transition: border-color var(--mr-ease);
 }
 
 :host(:hover),
 :host(:focus-within) {
+  --mr-chamfer-color: var(--mr-line-strong);
   transform: translateY(-2px);
-
-  &::after {
-    border-color: var(--mr-line-strong);
-  }
 
   .actions {
     opacity: 1;
