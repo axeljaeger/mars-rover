@@ -1,0 +1,15 @@
+# terrain
+
+Framework-free terrain model for the harvester: a regular grid, a height field
+on it, slopes and a direction-dependent cost model. No Angular, Nest or Babylon
+imports — the same code runs in the browser, on the server and in tests.
+
+- `grid.ts` – grid spec (zod), index/world conversions, 8- and 16-neighbourhoods.
+- `height-field.ts` – heights per node (`Float32Array`), bilinear sampling, JSON schema.
+- `slope.ts` – per-node gradient and slope angle.
+- `costmap.ts` – vehicle profile and cost weights (zod), `evaluateMove()` with
+  pitch/roll limits and energy, `costLowerBound()` for A*.
+
+Conventions: `x` = east, `z` = north, height = `y`, metres and degrees.
+
+Run the tests with `pnpm nx test terrain`.
