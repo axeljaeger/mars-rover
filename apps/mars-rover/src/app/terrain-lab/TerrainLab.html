@@ -1,0 +1,70 @@
+<canvas
+  terrainLabCanvas
+  [costmap]="costmap()"
+  [base]="crater().base"
+  [ore]="crater().ore"
+  [goal]="goal()"
+  [route]="plan().path?.nodes ?? null"
+  (pointPicked)="goal.set($event)"
+></canvas>
+
+<section class="panel hud-panel" aria-label="Route planner">
+  <header>
+    <a routerLink="/maps" class="hud-label back">‹ Maps</a>
+    <h1>Crater lab · seed {{ seed() }}</h1>
+  </header>
+
+  <label>
+    <span class="hud-label">Pitch limit</span>
+    <input type="range" min="10" max="45" step="1" [value]="maxPitchDeg()" (change)="setNumber(maxPitchDeg, $event)" />
+    <output>{{ maxPitchDeg() }}°</output>
+  </label>
+  <label>
+    <span class="hud-label">Roll limit</span>
+    <input type="range" min="10" max="45" step="1" [value]="maxRollDeg()" (change)="setNumber(maxRollDeg, $event)" />
+    <output>{{ maxRollDeg() }}°</output>
+  </label>
+
+  <label>
+    <span class="hud-label">Turn cost</span>
+    <input type="range" min="0" max="100" step="10" [value]="turnPenalty()" (change)="setNumber(turnPenalty, $event)" />
+    <output>{{ turnPenalty() }}</output>
+  </label>
+
+  <div class="goals">
+    <span class="hud-label">Goal</span>
+    @for (deposit of crater().ore; track deposit.id) {
+      <button type="button" class="hud-button" [class.active]="goal() === deposit" (click)="goal.set(deposit)">
+        {{ deposit.id }}
+      </button>
+    }
+  </div>
+
+  @if (plan().path; as path) {
+    <dl>
+      <dt class="hud-label">Distance</dt>
+      <dd>{{ path.length.toFixed(0) }} m</dd>
+      <dt class="hud-label">Energy</dt>
+      <dd>{{ kWh(path.energyJ) }} kWh</dd>
+      <dt class="hud-label">Max pitch</dt>
+      <dd>{{ path.maxPitchDeg.toFixed(1) }}°</dd>
+      <dt class="hud-label">Max roll</dt>
+      <dd>{{ path.maxRollDeg.toFixed(1) }}°</dd>
+      <dt class="hud-label">Switchbacks</dt>
+      <dd>{{ plan().switchbacks }}</dd>
+      <dt class="hud-label">A* nodes</dt>
+      <dd>{{ path.expanded }} · {{ plan().ms.toFixed(0) }} ms</dd>
+    </dl>
+  } @else {
+    <p class="badge unreachable">No route within these limits</p>
+  }
+
+  <ul class="legend">
+    @for (entry of legend(); track entry.label) {
+      <li><span class="swatch" [style.background]="entry.color"></span>{{ entry.label }}</li>
+    }
+  </ul>
+
+  <p class="hint">Click the ground to set a goal.</p>
+  <button type="button" class="hud-button" (click)="newCrater()">New crater</button>
+</section>

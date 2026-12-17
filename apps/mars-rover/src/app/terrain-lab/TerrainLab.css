@@ -1,0 +1,115 @@
+:host {
+  display: block;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.panel {
+  position: absolute;
+  top: 1rem;
+  left: 1rem;
+  width: 19rem;
+  padding: 1rem 1.25rem;
+  display: grid;
+  gap: 0.75rem;
+}
+
+h1 {
+  margin: 0.25rem 0 0;
+  font-family: var(--mr-font-display);
+  font-size: 1rem;
+  font-weight: normal;
+}
+
+.back {
+  text-decoration: none;
+}
+
+label {
+  display: grid;
+  grid-template-columns: 6rem 1fr 2.5rem;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+input[type='range'] {
+  accent-color: var(--mr-accent);
+}
+
+output,
+dd {
+  font-family: var(--mr-font-mono);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--mr-accent);
+}
+
+.goals {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+
+  .hud-button {
+    padding: 0.2rem 0.5rem;
+    font-size: 0.7rem;
+  }
+
+  .active {
+    background: var(--mr-accent);
+    color: var(--mr-bg);
+  }
+}
+
+dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 1rem;
+  margin: 0;
+}
+
+dd {
+  margin: 0;
+}
+
+.legend {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8rem;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+}
+
+.swatch {
+  width: 0.8rem;
+  height: 0.8rem;
+}
+
+.badge {
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--mr-danger);
+  color: var(--mr-danger);
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+.hint {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--mr-text-muted);
+}
