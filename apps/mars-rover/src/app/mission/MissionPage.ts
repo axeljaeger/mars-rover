@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { createMissionSite, findMission, type SimEvent } from '@mars-rover/sim';
+import { createMissionSite, findMission, type BuildOption, type Building, type MissionEvent } from '@mars-rover/sim';
 import { planMission, type OreDeposit, type WorldPoint } from '@mars-rover/terrain';
 import { HudBadge, HudButton, HudMeter, HudPanel } from '@mars-rover/ui';
 import { TerrainLabCanvas } from '../terrain-lab/TerrainLabCanvas';
@@ -63,6 +63,37 @@ export class MissionPage {
     return field !== null && this.play.state()?.harvester.fieldId !== field.id ? this.preview() : null;
   });
 
+  /**
+   * Buildings to draw: those standing plus those under construction. Compared by
+   * id and status, so the models are not reloaded on every snapshot.
+   */
+  protected readonly baseView = computed(
+    () => {
+      const site = this.site();
+      if (!site) return { buildings: [] as Building[], ghosts: [] as string[] };
+      const states = this.play.state()?.buildings ?? site.mission.startBuildings.map((id) => ({ id, status: 'standing' }));
+      const status = new Map(states.map((b) => [b.id, b.status]));
+      return {
+        buildings: site.layout.buildings.filter((b) => status.has(b.id)),
+        ghosts: states.filter((b) => b.status === 'building').map((b) => b.id),
+      };
+    },
+    { equal: (a, b) => a.buildings.length === b.buildings.length && a.ghosts.join() === b.ghosts.join() },
+  );
+
+  protected readonly buildLabels: Partial<Record<string, string>> = {
+    solar: 'Solar field',
+    battery: 'Battery storage',
+  };
+  protected readonly buildButtons: Record<BuildOption['kind'], string> = { solar: 'Solar', battery: 'Storage' };
+  protected readonly buildHints: Record<BuildOption['kind'], string> = {
+    solar: '+0.6 kW generation',
+    battery: 'stores surplus, charges fast',
+  };
+
+  /** Buildings under construction, for the progress readout. */
+  protected readonly constructions = computed(() => this.play.state()?.buildings.filter((b) => b.status === 'building') ?? []);
+
   protected readonly goalShare = computed(() => {
     const state = this.play.state();
     return state ? Math.min(1, state.deliveredKg / state.goalKg) : 0;
@@ -108,6 +139,8 @@ export class MissionPage {
     if (field) this.play.assign(field.id);
   }
 
+  protected readonly kW = (watts: number) => (watts / 1000).toFixed(1);
+
   protected readonly fieldName = (id: string | null) => (id ? `${id[0].toUpperCase()}${id.slice(1)} field` : '–');
   protected readonly kWh = kWh;
   protected readonly tonnes = (kg: number) => (kg / 1000).toFixed(1);
@@ -129,8 +162,12 @@ export class MissionPage {
     stranded: 'Stranded – battery empty',
   };
 
-  protected describe(event: SimEvent): string {
+  protected describe(event: MissionEvent): string {
     switch (event.type) {
+      case 'constructionStarted':
+        return `${this.buildLabels[event.kind] ?? event.kind} ordered (${event.cost} cr)`;
+      case 'built':
+        return `${this.buildLabels[event.kind] ?? event.kind} online`;
       case 'assigned':
         return `Ordered to the ${this.fieldName(event.fieldId).toLowerCase()}`;
       case 'departed':

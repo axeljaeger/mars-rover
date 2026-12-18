@@ -9,7 +9,8 @@
     [sweep]="previewShown()?.plan?.coverage?.path ?? null"
     [homeRoute]="previewShown()?.plan?.inbound?.nodes ?? null"
     [explored]="showSearch() ? (previewShown()?.plan?.outbound?.expandedNodes ?? null) : null"
-    [buildings]="site.layout.buildings"
+    [buildings]="baseView().buildings"
+    [ghosts]="baseView().ghosts"
     [boulders]="site.terrain.obstacles"
     [harvester]="play.state()?.harvester ?? null"
     [follow]="follow()"
@@ -120,6 +121,39 @@
         [value]="state.harvester.loadKg / state.harvester.hopperKg"
         [text]="state.harvester.loadKg.toFixed(0) + ' kg'"
       />
+      <h3 class="hud-label">Base · {{ state.credits.toFixed(0) }} cr</h3>
+      <hud-meter
+        label="Stored"
+        [value]="state.power.storedJ / state.power.storeCapacityJ"
+        [text]="kWh(state.power.storedJ) + ' / ' + kWh(state.power.storeCapacityJ) + ' kWh'"
+      />
+      <dl class="hud-readout">
+        <dt>Generation</dt>
+        <dd>{{ kW(state.power.generationW) }} kW</dd>
+        <dt>Charging</dt>
+        <dd>{{ kW(state.power.chargingW) }} kW</dd>
+        @for (job of constructions(); track job.id) {
+          <dt>Building</dt>
+          <dd>{{ buildLabels[job.kind] ?? job.kind }} · {{ (job.progress * 100).toFixed(0) }} %</dd>
+        }
+      </dl>
+      @if (!state.outcome) {
+        <div class="build" role="group" aria-label="Build">
+          @for (option of state.buildOptions; track option.kind) {
+            <button
+              type="button"
+              hudButton
+              [disabled]="!option.affordable || !option.plotFree"
+              [title]="buildLabels[option.kind] + ': ' + buildHints[option.kind]"
+              [attr.aria-label]="buildLabels[option.kind] + ', ' + option.cost + ' credits'"
+              (click)="play.build(option.kind)"
+            >
+              {{ buildButtons[option.kind] }} · {{ option.cost }} cr
+            </button>
+          }
+        </div>
+      }
+
       <ol class="log">
         @for (event of play.log(); track event.t + event.type) {
           <li><time>{{ clock(event.t) }}</time> {{ describe(event) }}</li>

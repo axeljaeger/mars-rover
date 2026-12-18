@@ -38,6 +38,10 @@ addEventListener('message', ({ data }: MessageEvent<ToMissionWorker>) => {
         run?.assign(data.fieldId);
         publish();
         break;
+      case 'build':
+        run?.build(data.kind);
+        publish();
+        break;
     }
   } catch (error) {
     post({ type: 'error', message: String(error) });

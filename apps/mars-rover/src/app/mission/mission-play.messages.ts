@@ -1,12 +1,13 @@
-import type { MissionState, SimEvent } from '@mars-rover/sim';
+import type { BuildOption, MissionEvent, MissionState } from '@mars-rover/sim';
 
 /** Page → mission worker. */
 export type ToMissionWorker =
   | { readonly type: 'start'; readonly missionId: string; readonly warp: number }
   | { readonly type: 'warp'; readonly warp: number }
-  | { readonly type: 'assign'; readonly fieldId: string };
+  | { readonly type: 'assign'; readonly fieldId: string }
+  | { readonly type: 'build'; readonly kind: BuildOption['kind'] };
 
 /** Mission worker → page, a few times per second. */
 export type FromMissionWorker =
-  | { readonly type: 'state'; readonly state: MissionState; readonly events: readonly SimEvent[] }
+  | { readonly type: 'state'; readonly state: MissionState; readonly events: readonly MissionEvent[] }
   | { readonly type: 'error'; readonly message: string };
