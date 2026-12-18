@@ -3,21 +3,21 @@
   <span class="mission-name">
     {{ staticObjects().name }}
     @if (staticObjects().isRunning) {
-      <span class="running-badge">Live</span>
+      <span hudBadge tone="go" live class="running-badge">Live</span>
     }
   </span>
 </a>
 <div class="actions">
   @if (staticObjects().isRunning) {
-    <button class="hud-button" type="button" aria-label="Stop simulation" title="Stop simulation" (click)="requestStop($event)">
+    <button hudButton type="button" aria-label="Stop simulation" title="Stop simulation" (click)="requestStop($event)">
       <span class="material-symbols-outlined" aria-hidden="true">stop</span>
     </button>
   } @else {
-    <button class="hud-button go" type="button" aria-label="Start simulation" title="Start simulation" (click)="requestStart($event)">
+    <button hudButton variant="go" type="button" aria-label="Start simulation" title="Start simulation" (click)="requestStart($event)">
       <span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>
     </button>
   }
-  <button class="hud-button danger" type="button" aria-label="Delete map" title="Delete map" (click)="requestDelete($event)">
+  <button hudButton variant="danger" type="button" aria-label="Delete map" title="Delete map" (click)="requestDelete($event)">
     <span class="material-symbols-outlined" aria-hidden="true">delete</span>
   </button>
 </div>

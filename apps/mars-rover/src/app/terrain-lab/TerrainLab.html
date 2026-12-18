@@ -13,7 +13,7 @@
   (pointPicked)="goal.set($event)"
 ></canvas>
 
-<section class="panel hud-panel" aria-label="Route planner">
+<section hudPanel class="panel" aria-label="Route planner">
   <header>
     <a routerLink="/maps" class="hud-label back">‹ Maps</a>
     <h1>Crater lab · seed {{ seed() }}</h1>
@@ -21,64 +21,64 @@
 
   <label>
     <span class="hud-label">Pitch limit</span>
-    <input type="range" min="10" max="45" step="1" [value]="maxPitchDeg()" (change)="setNumber(maxPitchDeg, $event)" />
+    <input class="hud-range" type="range" min="10" max="45" step="1" [value]="maxPitchDeg()" (change)="setNumber(maxPitchDeg, $event)" />
     <output>{{ maxPitchDeg() }}°</output>
   </label>
   <label>
     <span class="hud-label">Roll limit</span>
-    <input type="range" min="10" max="45" step="1" [value]="maxRollDeg()" (change)="setNumber(maxRollDeg, $event)" />
+    <input class="hud-range" type="range" min="10" max="45" step="1" [value]="maxRollDeg()" (change)="setNumber(maxRollDeg, $event)" />
     <output>{{ maxRollDeg() }}°</output>
   </label>
 
   <label>
     <span class="hud-label">Turn cost</span>
-    <input type="range" min="0" max="100" step="10" [value]="turnPenalty()" (change)="setNumber(turnPenalty, $event)" />
+    <input class="hud-range" type="range" min="0" max="100" step="10" [value]="turnPenalty()" (change)="setNumber(turnPenalty, $event)" />
     <output>{{ turnPenalty() }}</output>
   </label>
 
   <div class="goals">
     <span class="hud-label">Goal</span>
     @for (deposit of crater().ore; track deposit.id) {
-      <button type="button" class="hud-button" [class.active]="goal() === deposit" (click)="goal.set(deposit)">
+      <button type="button" hudButton [attr.aria-pressed]="goal() === deposit" (click)="goal.set(deposit)">
         {{ deposit.id }}
       </button>
     }
   </div>
 
   @if (plan().mission; as mission) {
-    <dl>
-      <dt class="hud-label">Out</dt>
+    <dl class="hud-readout">
+      <dt>Out</dt>
       <dd>{{ mission.outbound.length.toFixed(0) }} m · {{ kWh(mission.outbound.energyJ) }} kWh</dd>
-      <dt class="hud-label">Sweep</dt>
+      <dt>Sweep</dt>
       <dd>{{ mission.coverage.length.toFixed(0) }} m · {{ kWh(mission.coverage.energyJ) }} kWh</dd>
-      <dt class="hud-label">Home</dt>
+      <dt>Home</dt>
       <dd>{{ mission.inbound.length.toFixed(0) }} m · {{ kWh(mission.inbound.energyJ) }} kWh</dd>
-      <dt class="hud-label">Total</dt>
+      <dt>Total</dt>
       <dd>{{ mission.length.toFixed(0) }} m · {{ kWh(mission.energyJ) }} kWh</dd>
-      <dt class="hud-label">Lanes</dt>
+      <dt>Lanes</dt>
       <dd>{{ mission.coverage.headingDeg }}° · {{ (mission.coverage.coveredShare * 100).toFixed(0) }} % covered</dd>
-      <dt class="hud-label">Switchbacks</dt>
+      <dt>Switchbacks</dt>
       <dd>{{ plan().switchbacks }}</dd>
-      <dt class="hud-label">Planning</dt>
+      <dt>Planning</dt>
       <dd>{{ plan().ms.toFixed(0) }} ms</dd>
     </dl>
   } @else if (plan().path; as path) {
-    <dl>
-      <dt class="hud-label">Distance</dt>
+    <dl class="hud-readout">
+      <dt>Distance</dt>
       <dd>{{ path.length.toFixed(0) }} m</dd>
-      <dt class="hud-label">Energy</dt>
+      <dt>Energy</dt>
       <dd>{{ kWh(path.energyJ) }} kWh</dd>
-      <dt class="hud-label">Max pitch</dt>
+      <dt>Max pitch</dt>
       <dd>{{ path.maxPitchDeg.toFixed(1) }}°</dd>
-      <dt class="hud-label">Max roll</dt>
+      <dt>Max roll</dt>
       <dd>{{ path.maxRollDeg.toFixed(1) }}°</dd>
-      <dt class="hud-label">Switchbacks</dt>
+      <dt>Switchbacks</dt>
       <dd>{{ plan().switchbacks }}</dd>
-      <dt class="hud-label">A* nodes</dt>
+      <dt>A* nodes</dt>
       <dd>{{ path.expanded }} · {{ plan().ms.toFixed(0) }} ms</dd>
     </dl>
   } @else {
-    <p class="badge unreachable">No route within these limits</p>
+    <p hudBadge tone="danger">No route within these limits</p>
   }
 
   <ul class="legend">
@@ -89,42 +89,27 @@
 
   <p class="hint">Pick an ore field for a full trip, or click the ground for a plain route.</p>
   @if (plan().mission) {
-    <button type="button" class="hud-button" (click)="startRun()">Run harvester on {{ depositId() }}</button>
+    <button type="button" hudButton variant="go" (click)="startRun()">Run harvester on {{ depositId() }}</button>
   }
-  <button type="button" class="hud-button" (click)="newCrater()">New crater</button>
+  <button type="button" hudButton (click)="newCrater()">New crater</button>
 </section>
 
 @if (run.state(); as state) {
-  <section class="panel run hud-panel" aria-label="Harvester">
+  <section hudPanel class="panel run" aria-label="Harvester">
     <header>
       <span class="hud-label">Harvester · trip {{ state.trips }} · {{ clock(state.t) }}</span>
       <h2 [class.alert]="state.phase === 'stranded' || state.phase === 'idle'">{{ phaseLabels[state.phase] }}</h2>
     </header>
 
     @if (gauges(); as g) {
-      <div class="gauge" role="meter" aria-label="Battery" [attr.aria-valuenow]="g.battery.toFixed(0)">
-        <span class="hud-label">Battery</span>
-        <div class="bar" [class.low]="state.batteryJ < state.reserveJ * 1.1">
-          <span class="fill" [style.width.%]="g.battery"></span>
-          <span class="reserve" [style.left.%]="g.reserve" title="Return reserve"></span>
-        </div>
-        <output>{{ kWh(state.batteryJ) }} kWh</output>
-      </div>
+      <hud-meter label="Battery" [value]="g.battery / 100" [reserve]="g.reserve / 100" [text]="kWh(state.batteryJ) + ' kWh'" />
       <p class="hint">Reserve to get home: {{ kWh(state.reserveJ) }} kWh</p>
-      <div class="gauge" role="meter" aria-label="Bin" [attr.aria-valuenow]="g.bin.toFixed(0)">
-        <span class="hud-label">Bin</span>
-        <div class="bar ore"><span class="fill" [style.width.%]="g.bin"></span></div>
-        <output>{{ state.loadKg.toFixed(0) }} kg</output>
-      </div>
-      <div class="gauge" role="meter" aria-label="Ore field" [attr.aria-valuenow]="g.field.toFixed(0)">
-        <span class="hud-label">Field</span>
-        <div class="bar ore"><span class="fill" [style.width.%]="g.field"></span></div>
-        <output>{{ (state.fieldRemainingKg / 1000).toFixed(1) }} t</output>
-      </div>
+      <hud-meter label="Bin" tone="mars" [value]="g.bin / 100" [text]="state.loadKg.toFixed(0) + ' kg'" />
+      <hud-meter label="Field" tone="mars" [value]="g.field / 100" [text]="(state.fieldRemainingKg / 1000).toFixed(1) + ' t'" />
     }
 
-    <dl>
-      <dt class="hud-label">Delivered</dt>
+    <dl class="hud-readout">
+      <dt>Delivered</dt>
       <dd>{{ (state.deliveredKg / 1000).toFixed(2) }} t</dd>
     </dl>
 
@@ -137,12 +122,12 @@
     <div class="goals">
       <span class="hud-label">Speed</span>
       @for (warp of warps; track warp) {
-        <button type="button" class="hud-button" [class.active]="run.warp() === warp" (click)="run.setWarp(warp)">×{{ warp }}</button>
+        <button type="button" hudButton [attr.aria-pressed]="run.warp() === warp" (click)="run.setWarp(warp)">×{{ warp }}</button>
       }
-      <button type="button" class="hud-button" [class.active]="follow()" (click)="follow.set(!follow())">Follow</button>
-      <button type="button" class="hud-button" (click)="run.stop()">Stop</button>
+      <button type="button" hudButton [attr.aria-pressed]="follow()" (click)="follow.set(!follow())">Follow</button>
+      <button type="button" hudButton variant="danger" (click)="run.stop()">Stop</button>
     </div>
   </section>
 } @else if (run.error(); as error) {
-  <p class="badge unreachable">{{ error }}</p>
+  <p hudBadge tone="danger" class="run-error">{{ error }}</p>
 }

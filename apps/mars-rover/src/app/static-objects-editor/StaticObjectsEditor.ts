@@ -7,10 +7,11 @@ import { StaticObjectsEditorCanvas, type MapSelection } from '../static-objects-
 import { StaticObjectsEditorStore } from './StaticObjectsEditorStore';
 import { registerEditorTools } from './editor.webmcp';
 import { ToolbarComponent } from '../toolbar/toolbar.component';
+import { HudButton, HudPanel } from '@mars-rover/ui';
 
 @Component({
   selector: 'app-static-objects-editor',
-  imports: [RouterLink, FormField, StaticObjectsEditorCanvas, ToolbarComponent],
+  imports: [RouterLink, FormField, StaticObjectsEditorCanvas, ToolbarComponent, HudButton, HudPanel],
   templateUrl: './StaticObjectsEditor.html',
   styleUrl: './StaticObjectsEditor.css',
   providers: [StaticObjectsEditorStore],

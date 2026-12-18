@@ -13,6 +13,7 @@ import { createCraterSite } from './crater-site';
 import { HarvesterRun } from './harvester-run';
 import { TerrainLabCanvas } from './TerrainLabCanvas';
 import { slopeColors, traversableSlopeDeg } from './terrain-mesh';
+import { HudBadge, HudButton, HudMeter, HudPanel } from '@mars-rover/ui';
 
 const isDeposit = (point: WorldPoint): point is OreDeposit => 'radiusM' in point;
 
@@ -26,7 +27,7 @@ const css = ([r, g, b]: readonly number[]) => `rgb(${r * 255} ${g * 255} ${b * 2
  */
 @Component({
   selector: 'app-terrain-lab',
-  imports: [TerrainLabCanvas, RouterLink],
+  imports: [TerrainLabCanvas, RouterLink, HudBadge, HudButton, HudMeter, HudPanel],
   templateUrl: './TerrainLab.html',
   styleUrl: './TerrainLab.css',
   providers: [HarvesterRun],

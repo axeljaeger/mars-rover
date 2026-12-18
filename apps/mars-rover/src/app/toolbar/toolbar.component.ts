@@ -1,11 +1,14 @@
 import { Component, ChangeDetectionStrategy, input, output } from '@angular/core';
 import type { ToolMode } from '../static-objects-editor/StaticObjectsEditorStore';
+import { HudButton, HudPanel } from '@mars-rover/ui';
 
 @Component({
   selector: 'app-toolbar',
   templateUrl: './toolbar.component.html',
   styleUrl: './toolbar.component.css',
-  host: { class: 'hud-panel', role: 'toolbar', 'aria-orientation': 'vertical' },
+  imports: [HudButton],
+  hostDirectives: [HudPanel],
+  host: { role: 'toolbar', 'aria-orientation': 'vertical' },
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class ToolbarComponent {

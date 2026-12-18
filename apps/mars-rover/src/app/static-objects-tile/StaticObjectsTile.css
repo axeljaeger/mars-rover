@@ -46,12 +46,6 @@
 
 .running-badge {
   margin-left: 0.4rem;
-  padding: 0.1rem 0.35rem;
-  border: 1px solid var(--mr-go);
-  color: var(--mr-go);
-  font-size: 0.6rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
   vertical-align: middle;
 }
 

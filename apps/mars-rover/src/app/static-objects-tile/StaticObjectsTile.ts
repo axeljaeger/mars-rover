@@ -1,10 +1,11 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { StaticObjectsDto } from '@mars-rover-api';
+import { HudBadge, HudButton } from '@mars-rover/ui';
 
 @Component({
   selector: 'app-static-objects-tile',
-  imports: [RouterLink],
+  imports: [RouterLink, HudBadge, HudButton],
   templateUrl: './StaticObjectsTile.html',
   styleUrl: './StaticObjectsTile.css',
   host: { class: 'hud-chamfer' },

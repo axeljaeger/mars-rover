@@ -9,15 +9,15 @@
   <div class="loading"></div>
 }
 @if (selectionToolbarPosition(); as toolbarPos) {
-  <div class="selection-toolbar hud-panel" [style.left.px]="toolbarPos.left" [style.top.px]="toolbarPos.top">
+  <div hudPanel class="selection-toolbar" [style.left.px]="toolbarPos.left" [style.top.px]="toolbarPos.top">
     <span class="hud-label">{{ selection()?.type }}</span>
-    <button type="button" class="hud-button danger" (click)="deleteSelection()">
+    <button type="button" hudButton variant="danger" (click)="deleteSelection()">
       <span class="material-symbols-outlined" aria-hidden="true">delete</span>Delete
     </button>
   </div>
 }
-<header class="hud-panel">
-  <a routerLink="/maps" class="hud-button" aria-label="Back to maps" title="Back to maps">
+<header hudPanel>
+  <a routerLink="/maps" hudButton aria-label="Back to maps" title="Back to maps">
     <span class="material-symbols-outlined" aria-hidden="true">home</span>
   </a>
   <label class="name">
@@ -39,7 +39,7 @@
   <span class="stats hud-label">
     {{ staticObjects()?.nodes?.length ?? 0 }} nodes · {{ staticObjects()?.edges?.length ?? 0 }} edges
   </span>
-  <button type="button" class="hud-button go start-simulation-btn" (click)="startSimulation()">
+  <button type="button" hudButton variant="go" class="start-simulation-btn" (click)="startSimulation()">
     <span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>Launch
   </button>
 </header>

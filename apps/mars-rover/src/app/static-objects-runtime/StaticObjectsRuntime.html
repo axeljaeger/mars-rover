@@ -6,29 +6,26 @@
   (nodeSelected)="driveTo($event)"
 ></canvas>
 
-<section class="telemetry hud-panel" aria-label="Rover telemetry">
-  <header>
-    <span class="status-indicator" aria-hidden="true"></span>
-    <span class="hud-label">Simulation live</span>
-  </header>
+<section hudPanel class="telemetry" aria-label="Rover telemetry">
+  <span hudBadge tone="go" live>Simulation live</span>
   <h1>{{ staticObjects.hasValue() ? staticObjects.value()?.name : '…' }}</h1>
-  <dl>
-    <dt class="hud-label">X</dt>
+  <dl class="hud-readout">
+    <dt>X</dt>
     <dd>{{ (vehicle()?.x ?? 0).toFixed(2) }}</dd>
-    <dt class="hud-label">Y</dt>
+    <dt>Y</dt>
     <dd>{{ (vehicle()?.y ?? 0).toFixed(2) }}</dd>
-    <dt class="hud-label">Heading</dt>
+    <dt>Heading</dt>
     <dd>{{ headingDegrees() }}°</dd>
-    <dt class="hud-label">Waypoints</dt>
+    <dt>Waypoints</dt>
     <dd>{{ vehicle()?.path?.length ?? 0 }}</dd>
   </dl>
   @if (vehicle()?.targetNodeId) {
-    <p class="badge en-route">En route</p>
+    <p hudBadge tone="warn" class="status">En route</p>
   } @else {
-    <p class="badge idle">Idle · click a node</p>
+    <p hudBadge tone="muted" class="status">Idle · click a node</p>
   }
 </section>
 
-<button type="button" class="hud-button danger close-btn" (click)="close()" aria-label="Close simulation" title="Close simulation">
+<button type="button" hudButton variant="danger" class="close-btn" (click)="close()" aria-label="Close simulation" title="Close simulation">
   <span class="material-symbols-outlined" aria-hidden="true">close</span>
 </button>
