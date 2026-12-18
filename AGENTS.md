@@ -7,8 +7,6 @@ This file is the working map for Codex sessions in this repository. Keep it curr
 - Nx workspace with an Angular frontend in `apps/mars-rover`.
 - NestJS backend in `apps/mars-rover-backend`.
 - Generated TypeScript API client in `libs/mars-rover-api`.
-- Design system in `libs/ui` (`@mars-rover/ui`): tokens, self-hosted fonts, chamfer mixin and the `.hud-*` primitives (`libs/ui/src/styles`), plus typed directives (`hudButton`, `hudPanel`). Stories under "Design System" in the app's Storybook. Never hand-roll `clip-path` chamfers in components: use `.hud-chamfer` / the `chamfer` mixin, which keeps the border on the cut corners.
-- Framework-free terrain model in `libs/terrain` (`@mars-rover/terrain`): grid, height field, slopes, direction-dependent costmap. No Angular/Nest/Babylon imports there. Debug view for it: `/lab/crater` (`apps/mars-rover/src/app/terrain-lab/`, client-rendered, no backend needed).
 - Backend exposes Swagger/OpenAPI at `http://localhost:3001/api/docs` and JSON at `http://localhost:3001/docs-json`.
 - Frontend dev server proxies `/api/**` to `http://localhost:3001` via `apps/mars-rover/src/proxy.conf.js`.
 - Map editor canvas uses Babylon.js in `apps/mars-rover/src/app/static-objects-editor-canvas/StaticObjectsEditorCanvas.ts`; shared engine/GLB helpers live in `apps/mars-rover/src/app/babylon/`.
@@ -39,9 +37,7 @@ Useful URLs:
 - `pnpm build`: build frontend, backend, and API library.
 - `pnpm lint`: lint all workspace projects.
 - `pnpm test`: run unit tests (backend + shared lib, vitest).
-- `pnpm storybook`: run frontend Storybook (app components + design system).
-- `pnpm build:storybook`: static Storybook build (runs in CI).
-- `node tools/storybook-artifact/snapshot.mjs <storybook-dir> <out.html>`: freezes every story into one self-contained HTML file (static DOM + inlined CSS/fonts, screenshots for canvas stories). `.github/workflows/storybook-artifact.yml` publishes it per PR to the PR's Artifacts tab (GitHub pull request artifacts, preview) and uploads the full Storybook as a workflow artifact.
+- `pnpm storybook`: run frontend Storybook.
 - `pnpm generate:api`: regenerate `libs/mars-rover-api` from the running backend OpenAPI spec.
 
 ## WebMCP
