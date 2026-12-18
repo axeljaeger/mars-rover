@@ -35,6 +35,8 @@ export interface BaseLayout {
   readonly buildings: readonly Building[];
   readonly dock: Dock;
   readonly unload: UnloadStation;
+  /** Where idle harvesters wait for orders, clear of the bay and the ramps; one per harvester. */
+  readonly parking: readonly WorldPoint[];
 }
 
 /** Asset frame → world: rotate by `yaw`, then move to `at`. */
@@ -76,6 +78,8 @@ export function layoutBase(ship: WorldPoint, towards: WorldPoint): BaseLayout {
     buildings,
     dock: { at: toWorld(lander, 0, -10), approach: toWorld(lander, 0, -24) },
     unload: { entry: toWorld(refinery, -16, 2.4), deck: toWorld(refinery, 0, 2.4), exit: toWorld(refinery, 16, 2.4) },
+    // Beside the landing pad, towards the work: delivered harvesters roll off the pad and wait here.
+    parking: [toWorld(frame, 30, 16), toWorld(frame, 30, 26), toWorld(frame, 30, 36)],
   };
 }
 

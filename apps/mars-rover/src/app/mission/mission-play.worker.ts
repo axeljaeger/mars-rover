@@ -35,7 +35,11 @@ addEventListener('message', ({ data }: MessageEvent<ToMissionWorker>) => {
         warp = data.warp;
         break;
       case 'assign':
-        run?.assign(data.fieldId);
+        run?.assign(data.harvesterId, data.fieldId);
+        publish();
+        break;
+      case 'orderHarvester':
+        run?.orderHarvester();
         publish();
         break;
       case 'build':

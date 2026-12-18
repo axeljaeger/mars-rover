@@ -4,7 +4,8 @@ import type { BuildOption, MissionEvent, MissionState } from '@mars-rover/sim';
 export type ToMissionWorker =
   | { readonly type: 'start'; readonly missionId: string; readonly warp: number }
   | { readonly type: 'warp'; readonly warp: number }
-  | { readonly type: 'assign'; readonly fieldId: string }
+  | { readonly type: 'assign'; readonly harvesterId: string; readonly fieldId: string }
+  | { readonly type: 'orderHarvester' }
   | { readonly type: 'build'; readonly kind: BuildOption['kind'] };
 
 /** Mission worker → page, a few times per second. */

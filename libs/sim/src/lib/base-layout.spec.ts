@@ -30,6 +30,6 @@ describe('layoutBase', () => {
     const obstacles = addBuildingObstacles(grid, new Uint8Array(nodeCount(grid)), layout.buildings);
     expect(obstacles[nearestNode(grid, ship)]).toBe(1);
     const { dock, unload } = layout;
-    for (const point of [dock.approach, unload.entry, unload.exit]) expect(obstacles[nearestNode(grid, point)]).toBe(0);
+    for (const point of [dock.approach, unload.entry, unload.exit, ...layout.parking]) expect(obstacles[nearestNode(grid, point)]).toBe(0);
   });
 });

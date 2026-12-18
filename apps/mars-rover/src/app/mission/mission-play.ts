@@ -34,8 +34,12 @@ export class MissionPlay {
     this.send({ type: 'start', missionId, warp: this.warp() });
   }
 
-  assign(fieldId: string) {
-    this.send({ type: 'assign', fieldId });
+  assign(harvesterId: string, fieldId: string) {
+    this.send({ type: 'assign', harvesterId, fieldId });
+  }
+
+  orderHarvester() {
+    this.send({ type: 'orderHarvester' });
   }
 
   build(kind: BuildOption['kind']) {

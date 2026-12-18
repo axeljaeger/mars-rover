@@ -14,7 +14,7 @@ import type { PowerSpecSchema } from './power';
 
 /** Something the player can build with credits, on one of the base's reserved plots. */
 export interface BuildOption {
-  readonly kind: Extract<BuildingKind, 'solar' | 'battery'>;
+  readonly kind: Extract<BuildingKind, 'solar' | 'battery' | 'landingPad'>;
   readonly cost: number;
   /** Simulated seconds from order to working building. */
   readonly buildS: number;
@@ -48,6 +48,8 @@ export interface MissionSpec {
   readonly creditsPerKg: number;
   readonly startCredits: number;
   readonly buildOptions: readonly BuildOption[];
+  /** More harvesters, flown in by the lander once the landing pad stands. */
+  readonly harvesterOrder: { readonly cost: number; readonly deliveryS: number; readonly max: number };
   readonly power?: z.input<typeof PowerSpecSchema>;
   readonly harvester?: z.input<typeof HarvesterSpecSchema>;
 }
@@ -65,7 +67,8 @@ export const FIRST_SHIFT: MissionSpec = {
   briefing:
     'The ship is down and the refinery is running. Send the harvester to an ore field and bring in the first iron. ' +
     'The ridge east of the base is too steep to cross – the route planner has to find the way round. ' +
-    'The ship alone charges the harvester slowly: spend the credits the refinery pays on solar fields and a battery storage.',
+    'The ship alone charges the harvester slowly: spend the credits the refinery pays on solar fields, a battery storage ' +
+    'and a landing pad – then order a second harvester.',
   map: {
     seed: 11,
     base: { x: -200, z: -40 },
@@ -79,13 +82,13 @@ export const FIRST_SHIFT: MissionSpec = {
       },
     ],
     ore: [
-      { id: 'east', x: 30, z: -40, tonnes: 4, radiusM: 30 },
-      { id: 'north', x: -70, z: 190, tonnes: 4, radiusM: 32 },
+      { id: 'east', x: 30, z: -40, tonnes: 5, radiusM: 30 },
+      { id: 'north', x: -70, z: 190, tonnes: 5, radiusM: 32 },
     ],
   },
   facing: { x: 30, z: -40 },
-  goalKg: 6000,
-  parTimeS: 3 * 3600,
+  goalKg: 8000,
+  parTimeS: 3.25 * 3600,
   parKWhPerTonne: 0.45,
   startBuildings: ['lander', 'refinery'],
   creditsPerKg: 1,
@@ -93,7 +96,9 @@ export const FIRST_SHIFT: MissionSpec = {
   buildOptions: [
     { kind: 'solar', cost: 900, buildS: 600, plots: ['solar-1', 'solar-2'] },
     { kind: 'battery', cost: 1500, buildS: 900, plots: ['battery'] },
+    { kind: 'landingPad', cost: 1000, buildS: 600, plots: ['landing-pad'] },
   ],
+  harvesterOrder: { cost: 2000, deliveryS: 900, max: 2 },
   // The harvester takes up to 6 kW; what it gets depends on what the base can supply.
   harvester: { chargeKW: 6 },
 };
