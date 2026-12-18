@@ -14,6 +14,8 @@ export interface PathOptions {
   readonly turnPenalty?: number;
   /** Safety valve for huge maps: give up after this many expanded states. */
   readonly maxExpansions?: number;
+  /** Also return the nodes in the order the search first expanded them (for teaching overlays). */
+  readonly recordExpanded?: boolean;
 }
 
 export interface PathResult {
@@ -30,6 +32,8 @@ export interface PathResult {
   readonly maxRollDeg: number;
   /** States taken from the open set – a measure of search effort. */
   readonly expanded: number;
+  /** With `recordExpanded`: every node the search looked at, in the order it first expanded it. */
+  readonly expandedNodes?: Int32Array;
 }
 
 /**
@@ -77,13 +81,22 @@ export function findPath(costmap: Costmap, start: number, goal: number, options:
   g[startState] = 0;
   open.push(startState, costLowerBound(costmap, start, goal));
   let expanded = 0;
+  const seen = options.recordExpanded ? new Uint8Array(n) : null;
+  const order: number[] = [];
 
   while (open.size > 0) {
     const state = open.pop();
     if (closed[state]) continue; // stale heap entry
     const node = Math.floor(state / headings);
-    if (node === goal) return reconstruct(costmap, cameFrom, state, headings, g[state], expanded, neighbours);
+    if (node === goal) {
+      const result = reconstruct(costmap, cameFrom, state, headings, g[state], expanded, neighbours);
+      return seen ? { ...result, expandedNodes: Int32Array.from(order) } : result;
+    }
     closed[state] = 1;
+    if (seen && !seen[node]) {
+      seen[node] = 1;
+      order.push(node);
+    }
     if (++expanded > maxExpansions) return null;
 
     const arrived = turnPenalty > 0 ? state % headings : m;

@@ -22,8 +22,20 @@ export const slopeColors = {
 export const traversableSlopeDeg = ({ maxPitchDeg, maxRollDeg }: Costmap['vehicle']) =>
   gradeToDeg(Math.hypot(degToGrade(maxPitchDeg), degToGrade(maxRollDeg)));
 
-/** Height field as one lit mesh, vertex-coloured by slope class and shaded by height. */
-export function createTerrainMesh(scene: Scene, costmap: Costmap): Mesh {
+/** Ground colours for the `natural` look: dust on the flats, darker rock where it is too steep to hold dust. */
+const naturalColors = {
+  dust: [0.66, 0.42, 0.29] as Rgb,
+  rock: [0.4, 0.27, 0.21] as Rgb,
+};
+
+/**
+ * How the ground is painted: `slope` shows the vehicle's slope classes (debug
+ * view), `natural` plain ground where only the steep parts read as rock.
+ */
+export type TerrainShading = 'slope' | 'natural';
+
+/** Height field as one lit mesh, vertex-coloured by slope class (or naturally) and shaded by height. */
+export function createTerrainMesh(scene: Scene, costmap: Costmap, shading: TerrainShading = 'slope'): Mesh {
   const { grid, heights } = costmap.field;
   const { cols, rows, cellSize, originX, originZ } = grid;
   const positions = new Float32Array(cols * rows * 3);
@@ -38,8 +50,14 @@ export function createTerrainMesh(scene: Scene, costmap: Costmap): Mesh {
       positions.set([originX + i * cellSize, heights[n], originZ + j * cellSize], n * 3);
       const slope = costmap.slopeDeg[n];
       const tint =
-        slope > traverseLimit ? slopeColors.blocked : slope > costmap.vehicle.maxPitchDeg ? slopeColors.traverse : slopeColors.free;
-      const shade = 0.55 + 0.45 * ((heights[n] - min) / (max - min || 1));
+        shading === 'natural'
+          ? mix(naturalColors.dust, naturalColors.rock, Math.min(1, Math.max(0, (slope - 12) / 20)))
+          : slope > traverseLimit
+            ? slopeColors.blocked
+            : slope > costmap.vehicle.maxPitchDeg
+              ? slopeColors.traverse
+              : slopeColors.free;
+      const shade = shading === 'natural' ? 0.85 + 0.15 * ((heights[n] - min) / (max - min || 1)) : 0.55 + 0.45 * ((heights[n] - min) / (max - min || 1));
       colors.set([tint[0] * shade, tint[1] * shade, tint[2] * shade, 1], n * 4);
     }
   }
@@ -68,3 +86,5 @@ export function createTerrainMesh(scene: Scene, costmap: Costmap): Mesh {
   data.applyToMesh(mesh);
   return mesh;
 }
+
+const mix = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];

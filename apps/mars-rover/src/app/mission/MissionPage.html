@@ -1,0 +1,169 @@
+@if (site(); as site) {
+  <canvas
+    terrainLabCanvas
+    shading="natural"
+    [costmap]="site.costmap"
+    [ore]="site.ore"
+    [goal]="selected()"
+    [route]="previewShown()?.plan?.outbound?.nodes ?? null"
+    [sweep]="previewShown()?.plan?.coverage?.path ?? null"
+    [homeRoute]="previewShown()?.plan?.inbound?.nodes ?? null"
+    [explored]="showSearch() ? (previewShown()?.plan?.outbound?.expandedNodes ?? null) : null"
+    [buildings]="site.layout.buildings"
+    [boulders]="site.terrain.obstacles"
+    [harvester]="play.state()?.harvester ?? null"
+    [follow]="follow()"
+    [frame]="frame()"
+    (pointPicked)="pick($event)"
+  ></canvas>
+
+  <section hudPanel class="panel" aria-label="Mission">
+    <header>
+      <a routerLink="/maps" class="hud-label back">‹ Maps</a>
+      <h1>{{ site.mission.title }}</h1>
+      <p class="hud-label lesson">Lesson · {{ site.mission.lesson }}</p>
+    </header>
+
+    @if (play.state(); as state) {
+      <hud-meter
+        label="Goal"
+        tone="mars"
+        [value]="goalShare()"
+        [text]="tonnes(state.deliveredKg) + ' / ' + tonnes(state.goalKg) + ' t'"
+      />
+      <p class="clock">{{ clock(state.t) }}</p>
+    } @else {
+      <p class="briefing">{{ site.mission.briefing }}</p>
+      <p class="hud-label">Goal · deliver {{ tonnes(site.mission.goalKg) }} t of iron ore</p>
+    }
+
+    <div class="fields" role="group" aria-label="Ore fields">
+      @for (field of play.state()?.fields ?? []; track field.id) {
+        <button
+          type="button"
+          hudButton
+          [attr.aria-pressed]="selected()?.id === field.id"
+          (click)="select(site.ore[$index])"
+        >
+          {{ fieldName(field.id) }} · {{ tonnes(field.remainingKg) }} t
+        </button>
+      } @empty {
+        @for (field of site.ore; track field.id) {
+          <button type="button" hudButton [attr.aria-pressed]="selected()?.id === field.id" (click)="select(field)">
+            {{ fieldName(field.id) }} · {{ field.tonnes }} t
+          </button>
+        }
+      }
+    </div>
+
+    @if (preview(); as preview) {
+      <dl class="hud-readout">
+        <dt>Straight line</dt>
+        <dd>{{ preview.straight.toFixed(0) }} m</dd>
+        <dt>Route out</dt>
+        <dd>{{ preview.plan.outbound.length.toFixed(0) }} m · {{ kWh(preview.plan.outbound.energyJ) }} kWh</dd>
+        <dt>Sweep</dt>
+        <dd>{{ preview.plan.coverage.length.toFixed(0) }} m · {{ preview.plan.coverage.turns }} turns</dd>
+        <dt>Route home</dt>
+        <dd>{{ preview.plan.inbound.length.toFixed(0) }} m</dd>
+        <dt>A* search</dt>
+        <dd>{{ preview.plan.outbound.expandedNodes?.length }} cells · {{ preview.ms.toFixed(0) }} ms</dd>
+      </dl>
+      <label class="toggle">
+        <input type="checkbox" [checked]="showSearch()" (change)="showSearch.set(!showSearch())" />
+        <span>Show where A* searched</span>
+      </label>
+    } @else if (selected()) {
+      <p hudBadge tone="danger">No route to this field</p>
+    } @else {
+      <p class="hint">Pick an ore field – here or on the map – to see the planned route.</p>
+    }
+
+    @if (!play.state()) {
+      <button type="button" hudButton variant="go" size="large" (click)="start()">Start mission</button>
+    } @else if (!play.state()!.outcome) {
+      @if (selected(); as field) {
+        @if (play.state()!.harvester.fieldId !== field.id) {
+          <button type="button" hudButton variant="go" [disabled]="!preview()" (click)="send()">
+            Send harvester to {{ fieldName(field.id).toLowerCase() }}
+          </button>
+        }
+      }
+      <div class="row">
+        <span class="hud-label">Speed</span>
+        @for (option of warps; track option.warp) {
+          <button type="button" hudButton [attr.aria-pressed]="play.warp() === option.warp" (click)="play.setWarp(option.warp)">
+            {{ option.label }}
+          </button>
+        }
+      </div>
+    }
+  </section>
+
+  @if (play.state(); as state) {
+    <section hudPanel class="panel run" aria-label="Harvester">
+      <header>
+        <span class="hud-label">Harvester · {{ fieldName(state.harvester.fieldId) }}</span>
+        <h2 [class.alert]="state.harvester.phase === 'stranded' || state.harvester.phase === 'idle'">
+          {{ phaseLabels[state.harvester.phase] }}
+        </h2>
+      </header>
+      <hud-meter
+        label="Battery"
+        [value]="state.harvester.batteryJ / state.harvester.capacityJ"
+        [reserve]="state.harvester.reserveJ / state.harvester.capacityJ"
+        [text]="kWh(state.harvester.batteryJ) + ' kWh'"
+      />
+      <hud-meter
+        label="Bin"
+        tone="mars"
+        [value]="state.harvester.loadKg / state.harvester.hopperKg"
+        [text]="state.harvester.loadKg.toFixed(0) + ' kg'"
+      />
+      <ol class="log">
+        @for (event of play.log(); track event.t + event.type) {
+          <li><time>{{ clock(event.t) }}</time> {{ describe(event) }}</li>
+        }
+      </ol>
+      <div class="row">
+        <button type="button" hudButton [attr.aria-pressed]="follow()" (click)="follow.set(!follow())">Follow</button>
+        <button type="button" hudButton variant="danger" (click)="restart()">Restart</button>
+      </div>
+    </section>
+
+    @if (state.outcome; as outcome) {
+      <section hudPanel class="panel result" role="dialog" aria-labelledby="result-title">
+        <h2 id="result-title" [class.alert]="outcome.result === 'failed'">
+          {{ outcome.result === 'complete' ? 'Mission complete' : 'Mission failed' }}
+        </h2>
+        <p class="stars" [attr.aria-label]="outcome.stars + ' of 3 stars'">
+          @for (star of starList; track star) {
+            <span [class.earned]="star <= outcome.stars" aria-hidden="true">★</span>
+          }
+        </p>
+        <dl class="hud-readout">
+          <dt>Delivered</dt>
+          <dd>{{ tonnes(outcome.deliveredKg) }} t</dd>
+          <dt>Time</dt>
+          <dd>{{ clock(outcome.timeS) }} · par {{ clock(site.mission.parTimeS) }} {{ outcome.timeStar ? '★' : '' }}</dd>
+          <dt>Energy</dt>
+          <dd>
+            {{ outcome.energyKWhPerTonne.toFixed(2) }} kWh/t · par {{ site.mission.parKWhPerTonne.toFixed(2) }}
+            {{ outcome.energyStar ? '★' : '' }}
+          </dd>
+        </dl>
+        <div class="row">
+          <button type="button" hudButton variant="go" (click)="restart()">Play again</button>
+          <a hudButton routerLink="/maps">Back to maps</a>
+        </div>
+      </section>
+    }
+  } @else if (play.error(); as error) {
+    <p hudBadge tone="danger" class="run-error">{{ error }}</p>
+  }
+} @else {
+  <section hudPanel class="panel" aria-label="Mission">
+    <h1>Unknown mission</h1>
+    <a routerLink="/maps" class="hud-label back">‹ Maps</a>
+  </section>
+}
