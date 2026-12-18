@@ -9,3 +9,4 @@ export * from './lib/route-shape';
 export * from './lib/erosion';
 export * from './lib/coverage';
 export * from './lib/mission';
+export * from './lib/return-field';

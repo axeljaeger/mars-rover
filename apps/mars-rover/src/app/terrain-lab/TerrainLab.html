@@ -1,12 +1,15 @@
 <canvas
   terrainLabCanvas
   [costmap]="costmap()"
-  [base]="crater().base"
   [ore]="crater().ore"
   [goal]="goal()"
-  [route]="plan().path?.nodes ?? null"
-  [sweep]="plan().mission?.coverage?.path ?? null"
-  [homeRoute]="plan().mission?.inbound?.nodes ?? null"
+  [route]="run.state() ? null : (plan().path?.nodes ?? null)"
+  [sweep]="run.state() ? null : (plan().mission?.coverage?.path ?? null)"
+  [homeRoute]="run.state() ? null : (plan().mission?.inbound?.nodes ?? null)"
+  [buildings]="site().layout.buildings"
+  [boulders]="crater().obstacles"
+  [harvester]="run.state()"
+  [follow]="follow()"
   (pointPicked)="goal.set($event)"
 ></canvas>
 
@@ -85,5 +88,61 @@
   </ul>
 
   <p class="hint">Pick an ore field for a full trip, or click the ground for a plain route.</p>
+  @if (plan().mission) {
+    <button type="button" class="hud-button" (click)="startRun()">Run harvester on {{ depositId() }}</button>
+  }
   <button type="button" class="hud-button" (click)="newCrater()">New crater</button>
 </section>
+
+@if (run.state(); as state) {
+  <section class="panel run hud-panel" aria-label="Harvester">
+    <header>
+      <span class="hud-label">Harvester · trip {{ state.trips }} · {{ clock(state.t) }}</span>
+      <h2 [class.alert]="state.phase === 'stranded' || state.phase === 'idle'">{{ phaseLabels[state.phase] }}</h2>
+    </header>
+
+    @if (gauges(); as g) {
+      <div class="gauge" role="meter" aria-label="Battery" [attr.aria-valuenow]="g.battery.toFixed(0)">
+        <span class="hud-label">Battery</span>
+        <div class="bar" [class.low]="state.batteryJ < state.reserveJ * 1.1">
+          <span class="fill" [style.width.%]="g.battery"></span>
+          <span class="reserve" [style.left.%]="g.reserve" title="Return reserve"></span>
+        </div>
+        <output>{{ kWh(state.batteryJ) }} kWh</output>
+      </div>
+      <p class="hint">Reserve to get home: {{ kWh(state.reserveJ) }} kWh</p>
+      <div class="gauge" role="meter" aria-label="Bin" [attr.aria-valuenow]="g.bin.toFixed(0)">
+        <span class="hud-label">Bin</span>
+        <div class="bar ore"><span class="fill" [style.width.%]="g.bin"></span></div>
+        <output>{{ state.loadKg.toFixed(0) }} kg</output>
+      </div>
+      <div class="gauge" role="meter" aria-label="Ore field" [attr.aria-valuenow]="g.field.toFixed(0)">
+        <span class="hud-label">Field</span>
+        <div class="bar ore"><span class="fill" [style.width.%]="g.field"></span></div>
+        <output>{{ (state.fieldRemainingKg / 1000).toFixed(1) }} t</output>
+      </div>
+    }
+
+    <dl>
+      <dt class="hud-label">Delivered</dt>
+      <dd>{{ (state.deliveredKg / 1000).toFixed(2) }} t</dd>
+    </dl>
+
+    <ol class="log">
+      @for (event of run.log(); track event.t + event.type) {
+        <li><time>{{ clock(event.t) }}</time> {{ describe(event) }}</li>
+      }
+    </ol>
+
+    <div class="goals">
+      <span class="hud-label">Speed</span>
+      @for (warp of warps; track warp) {
+        <button type="button" class="hud-button" [class.active]="run.warp() === warp" (click)="run.setWarp(warp)">×{{ warp }}</button>
+      }
+      <button type="button" class="hud-button" [class.active]="follow()" (click)="follow.set(!follow())">Follow</button>
+      <button type="button" class="hud-button" (click)="run.stop()">Stop</button>
+    </div>
+  </section>
+} @else if (run.error(); as error) {
+  <p class="badge unreachable">{{ error }}</p>
+}

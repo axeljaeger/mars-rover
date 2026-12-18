@@ -18,6 +18,8 @@ imports — the same code runs in the browser, on the server and in tests.
 - `coverage.ts` – `planCoverage()`: meander (boustrophedon) sweep of a disc-shaped
   ore field; tries lane directions and prices them with the vehicle model, so lanes
   follow the contour lines on a slope; lanes split around boulders, A* detours.
+- `return-field.ts` – `computeReturnField()`: Dijkstra over reversed moves; cost, energy and next hop to one target from every node (the harvester's return reserve).
+- `heap.ts` – binary min-heap shared by A* and Dijkstra.
 - `mission.ts` – `planMission()`: out (A*), sweep, home (separate A*, costs are directional).
 - `route-shape.ts` – `countSwitchbacks()`, used by tests to prove that they do.
 
