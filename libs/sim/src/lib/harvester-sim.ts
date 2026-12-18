@@ -90,6 +90,12 @@ export interface HarvestSite {
  */
 export type OreStock = Map<string, number>;
 
+/** Where the charger gets its energy (see `PowerGrid`). */
+export interface PowerSupply {
+  /** Delivers up to `requestJ` now; returns what it could. */
+  draw(requestJ: number): number;
+}
+
 /** The field a harvester works and where its sweep stands. */
 interface Job {
   readonly field: OreDeposit;
@@ -127,6 +133,8 @@ export interface HarvesterState {
   readonly fieldRemainingKg: number;
   /** Driving energy drawn from the battery so far. */
   readonly energyUsedJ: number;
+  /** Energy taken in at the charger so far. */
+  readonly chargedJ: number;
   readonly deliveredKg: number;
   readonly trips: number;
   /** Rest of the current trip, for drawing. */
@@ -169,6 +177,8 @@ export class HarvesterSim {
   private loadKg = 0;
   private deliveredKg = 0;
   private energyUsedJ = 0;
+  private chargedJ = 0;
+  private readonly power: PowerSupply | null;
   private trips = 0;
   private job: Job | null = null;
   private readonly coverages = new Map<string, CoveragePlan | null>();
@@ -187,17 +197,19 @@ export class HarvesterSim {
    * @param options.returnField precomputed {@link computeReturnField} to the refinery entry;
    *   computing it takes about a second on a full map, so sims on the same site can share one.
    * @param options.ore shared ore stock; fields missing from it start full.
+   * @param options.power where charging energy comes from; without one the charger always delivers `chargeKW`.
    */
   constructor(
     readonly site: HarvestSite,
     spec: z.input<typeof HarvesterSpecSchema> = {},
-    options: { returnField?: ReturnField; ore?: OreStock } = {},
+    options: { returnField?: ReturnField; ore?: OreStock; power?: PowerSupply } = {},
   ) {
     this.spec = HarvesterSpecSchema.parse(spec);
     const { costmap, dock, unload, field } = site;
     this.capacityJ = this.spec.batteryKWh * 3.6e6;
     this.batteryJ = this.capacityJ;
     this.ore = options.ore ?? new Map();
+    this.power = options.power ?? null;
     this.position = dock.at;
     this.heading = Math.atan2(dock.at.z - dock.approach.z, dock.at.x - dock.approach.x);
     this.returnField = options.returnField ?? computeReturnField(costmap, nearestNode(costmap.field.grid, unload.entry));
@@ -249,6 +261,7 @@ export class HarvesterSim {
       fieldId: this.job?.field.id ?? null,
       fieldRemainingKg: this.remainingKg(this.job),
       energyUsedJ: this.energyUsedJ,
+      chargedJ: this.chargedJ,
       deliveredKg: this.deliveredKg,
       trips: this.trips,
       routeAhead: this.routeAhead(),
@@ -291,12 +304,22 @@ export class HarvesterSim {
     }
   }
 
+  /**
+   * Charges at up to `chargeKW` (the umbilical's limit). With a power supply
+   * the base may deliver less; then the whole step is spent charging.
+   */
   private charge(dtS: number): number {
-    const needed = (this.capacityJ - this.batteryJ) / (this.spec.chargeKW * 1000);
-    const used = Math.min(dtS, needed);
-    this.batteryJ = Math.min(this.capacityJ, this.batteryJ + used * this.spec.chargeKW * 1000);
+    const rateW = this.spec.chargeKW * 1000;
+    const missingJ = this.capacityJ - this.batteryJ;
+    const wanted = Math.min(missingJ, rateW * dtS);
+    const got = this.power ? this.power.draw(wanted) : wanted;
+    this.batteryJ = Math.min(this.capacityJ, this.batteryJ + got);
+    this.chargedJ += got;
+    const full = this.batteryJ >= this.capacityJ - EPS;
+    // Topped up within the step at the umbilical's full rate: the rest of the step is free for driving.
+    const used = full && got >= wanted - EPS ? Math.min(dtS, got / rateW) : dtS;
     this.t += used;
-    if (this.batteryJ >= this.capacityJ - EPS) this.depart();
+    if (full) this.depart();
     return dtS - used;
   }
 

@@ -8,7 +8,19 @@ import {
   type TerrainMap,
 } from '@mars-rover/terrain';
 import type { z } from 'zod';
-import { addBuildingObstacles, layoutBase, type BaseLayout } from './base-layout';
+import { addBuildingObstacles, layoutBase, type BaseLayout, type BuildingKind } from './base-layout';
+import type { HarvesterSpecSchema } from './harvester-sim';
+import type { PowerSpecSchema } from './power';
+
+/** Something the player can build with credits, on one of the base's reserved plots. */
+export interface BuildOption {
+  readonly kind: Extract<BuildingKind, 'solar' | 'battery'>;
+  readonly cost: number;
+  /** Simulated seconds from order to working building. */
+  readonly buildS: number;
+  /** Building ids of the base layout that can take one; built in this order. */
+  readonly plots: readonly string[];
+}
 
 /**
  * A mission: a hand-built map, a goal and the yardsticks for the stars.
@@ -30,6 +42,14 @@ export interface MissionSpec {
   readonly parTimeS: number;
   /** Third star: driving energy per delivered tonne at most this. */
   readonly parKWhPerTonne: number;
+  /** Building ids of the base layout that stand at the start; the other plots are empty. */
+  readonly startBuildings: readonly string[];
+  /** The refinery pays this per kg of ore. */
+  readonly creditsPerKg: number;
+  readonly startCredits: number;
+  readonly buildOptions: readonly BuildOption[];
+  readonly power?: z.input<typeof PowerSpecSchema>;
+  readonly harvester?: z.input<typeof HarvesterSpecSchema>;
 }
 
 /**
@@ -44,7 +64,8 @@ export const FIRST_SHIFT: MissionSpec = {
   lesson: 'A* on the grid',
   briefing:
     'The ship is down and the refinery is running. Send the harvester to an ore field and bring in the first iron. ' +
-    'The ridge east of the base is too steep to cross – the route planner has to find the way round.',
+    'The ridge east of the base is too steep to cross – the route planner has to find the way round. ' +
+    'The ship alone charges the harvester slowly: spend the credits the refinery pays on solar fields and a battery storage.',
   map: {
     seed: 11,
     base: { x: -200, z: -40 },
@@ -64,8 +85,17 @@ export const FIRST_SHIFT: MissionSpec = {
   },
   facing: { x: 30, z: -40 },
   goalKg: 6000,
-  parTimeS: 3.25 * 3600,
+  parTimeS: 3 * 3600,
   parKWhPerTonne: 0.45,
+  startBuildings: ['lander', 'refinery'],
+  creditsPerKg: 1,
+  startCredits: 0,
+  buildOptions: [
+    { kind: 'solar', cost: 900, buildS: 600, plots: ['solar-1', 'solar-2'] },
+    { kind: 'battery', cost: 1500, buildS: 900, plots: ['battery'] },
+  ],
+  // The harvester takes up to 6 kW; what it gets depends on what the base can supply.
+  harvester: { chargeKW: 6 },
 };
 
 export const MISSIONS: readonly MissionSpec[] = [FIRST_SHIFT];

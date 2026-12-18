@@ -47,6 +47,8 @@ export class TerrainLabCanvas implements OnDestroy {
   readonly sweep = input<readonly WorldPoint[] | null>(null);
   readonly homeRoute = input<readonly number[] | null>(null);
   readonly buildings = input<readonly Building[]>([]);
+  /** Ids of buildings under construction: drawn see-through. */
+  readonly ghosts = input<readonly string[]>([]);
   /** Boulder nodes (1 = rock). The costmap's obstacles also hold the buildings, which must not be drawn as rocks. */
   readonly boulders = input.required<Uint8Array>();
   /** Live harvester from the simulation; `null` hides it. */
@@ -232,6 +234,7 @@ export class TerrainLabCanvas implements OnDestroy {
 
   private readonly drawBuildings = effect(() => {
     const buildings = this.buildings();
+    const ghosts = new Set(this.ghosts());
     const { field } = this.costmap();
     const generation = ++this.buildingGeneration;
     for (const node of this.buildingNodes) node.dispose();
@@ -240,6 +243,7 @@ export class TerrainLabCanvas implements OnDestroy {
       void loadModel(this.view.scene, building.kind, building.id).then((node) => {
         if (generation !== this.buildingGeneration) return node.dispose();
         placeOnGround(node, field, building.at, building.yaw);
+        if (ghosts.has(building.id)) for (const mesh of node.getChildMeshes()) mesh.visibility = 0.35;
         this.buildingNodes.push(node);
       });
     }
