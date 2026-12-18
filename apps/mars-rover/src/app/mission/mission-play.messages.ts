@@ -5,6 +5,7 @@ export type ToMissionWorker =
   | { readonly type: 'start'; readonly missionId: string; readonly warp: number }
   | { readonly type: 'warp'; readonly warp: number }
   | { readonly type: 'assign'; readonly harvesterId: string; readonly fieldId: string }
+  | { readonly type: 'move'; readonly harvesterId: string; readonly to: { readonly x: number; readonly z: number } }
   | { readonly type: 'orderHarvester' }
   | { readonly type: 'build'; readonly kind: BuildOption['kind'] };
 

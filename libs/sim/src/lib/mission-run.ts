@@ -1,8 +1,8 @@
 import { computeReturnField, nearestNode } from '@mars-rover/terrain';
 import type { BuildingKind } from './base-layout';
-import { ChargingBay, HarvesterSim, type HarvesterState, type OreStock, type SimEvent } from './harvester-sim';
-import type { ReturnField } from '@mars-rover/terrain';
-import type { BuildOption, MissionSite } from './missions';
+import { ChargingBay, HarvesterSim, type HarvesterState, type SimEvent } from './harvester-sim';
+import { oreRemaining, type OreCells, type ReturnField, type WorldPoint } from '@mars-rover/terrain';
+import { layOre, type BuildOption, type MissionSite } from './missions';
 import { PowerGrid, type PowerState } from './power';
 
 export interface MissionOutcome {
@@ -71,6 +71,8 @@ export interface MissionState {
   readonly harvesters: readonly HarvesterState[];
   readonly power: PowerState;
   readonly fields: readonly FieldState[];
+  /** Ore left per grid node, kg (a copy). */
+  readonly oreKg: Float32Array;
   readonly buildings: readonly BuildingState[];
   readonly buildOptions: readonly BuildOptionState[];
   readonly harvesterOrder: HarvesterOrderState;
@@ -98,7 +100,7 @@ interface Construction {
  * or when the harvester strands.
  */
 export class MissionRun {
-  readonly ore: OreStock = new Map();
+  readonly ore: OreCells;
   readonly power: PowerGrid;
   readonly events: MissionEvent[] = [];
   readonly bay = new ChargingBay();
@@ -116,7 +118,7 @@ export class MissionRun {
 
   constructor(readonly site: MissionSite) {
     const { costmap, layout, mission } = site;
-    for (const field of site.ore) this.ore.set(field.id, field.tonnes * 1000);
+    this.ore = layOre(site);
     for (const id of mission.startBuildings) this.standing.add(id);
     this.credits = mission.startCredits;
     this.power = new PowerGrid(mission.power);
@@ -158,7 +160,8 @@ export class MissionRun {
       credits: this.credits,
       harvesters,
       power: this.power.state,
-      fields: this.site.ore.map((field) => ({ id: field.id, tonnes: field.tonnes, remainingKg: this.ore.get(field.id) ?? 0 })),
+      fields: this.site.ore.map((field) => ({ id: field.id, tonnes: field.tonnes, remainingKg: oreRemaining(this.ore, field.id) })),
+      oreKg: this.ore.kg.slice(),
       buildings,
       buildOptions: mission.buildOptions.map((option) => ({
         kind: option.kind,
@@ -185,6 +188,15 @@ export class MissionRun {
     if (!harvester) throw new RangeError(`unknown harvester ${harvesterId}`);
     if (this.outcome) return;
     harvester.assign(field);
+    this.collectHarvesterEvents();
+  }
+
+  /** Sends a harvester to a point, where it waits; it stops harvesting. */
+  move(harvesterId: string, to: WorldPoint): void {
+    const harvester = this.harvesters.find((h) => h.id === harvesterId);
+    if (!harvester) throw new RangeError(`unknown harvester ${harvesterId}`);
+    if (this.outcome) return;
+    harvester.moveTo(to);
     this.collectHarvesterEvents();
   }
 

@@ -38,6 +38,10 @@ export class MissionPlay {
     this.send({ type: 'assign', harvesterId, fieldId });
   }
 
+  move(harvesterId: string, to: { x: number; z: number }) {
+    this.send({ type: 'move', harvesterId, to });
+  }
+
   orderHarvester() {
     this.send({ type: 'orderHarvester' });
   }
