@@ -1,4 +1,8 @@
-import { resource, type Provider } from '@angular/core';
+import {
+  resource,
+  type EnvironmentProviders,
+  type Provider,
+} from '@angular/core';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import type { StaticObjectsDto } from '@mars-rover/mars-rover-shared';
 
@@ -9,7 +13,7 @@ import type { StaticObjectsDto } from '@mars-rover/mars-rover-shared';
  */
 export function provideStoryRouteResources(
   values: Record<string, unknown>,
-): Provider[] {
+): (Provider | EnvironmentProviders)[] {
   return [
     provideRouter([]),
     {
