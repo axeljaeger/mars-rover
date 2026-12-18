@@ -63,7 +63,7 @@ describe('First shift', () => {
     run.assign('east');
     for (let s = 0; s < 3 * 3600 && run.events.filter((e) => e.type === 'departed').length < 2; s += 5) run.advance(5);
     const trips = run.events.filter((e) => e.type === 'departed');
-    expect(trips.at(-1)).toMatchObject({ fieldId: 'east' });
+    expect(trips[trips.length - 1]).toMatchObject({ fieldId: 'east' });
   });
 
   it('awards stars only for the pars met', () => {
