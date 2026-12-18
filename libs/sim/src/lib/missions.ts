@@ -1,5 +1,8 @@
 import {
+  addOreField,
   createCostmap,
+  createOreCells,
+  type OreCells,
   generatePlain,
   type Costmap,
   type OreDeposit,
@@ -65,31 +68,38 @@ export const FIRST_SHIFT: MissionSpec = {
   title: 'First shift',
   lesson: 'A* on the grid',
   briefing:
-    'The ship is down and the refinery is running. Send the harvester to an ore field and bring in the first iron. ' +
-    'The ridge east of the base is too steep to cross – the route planner has to find the way round. ' +
+    'The ship is down and the refinery is running. Two ore fields are in reach: the east field lies behind the ' +
+    'curved ridge, which is too steep to cross – the route planner has to find the way round. The north field is ' +
+    'open ground. Tap the harvester, then tap a field to send it there. ' +
     'The ship alone charges the harvester slowly: spend the credits the refinery pays on solar fields, a battery storage ' +
     'and a landing pad – then order a second harvester.',
   map: {
     seed: 11,
-    base: { x: -200, z: -40 },
+    // Coarse on purpose: 32 × 32 cells of 10 m. Short drives, little time warp, every cell readable.
+    sizeM: 320,
+    cellSize: 10,
+    padRadiusM: 50,
+    boulderDensity: 0.004,
+    ridgeBoulderDensity: 0.08,
+    base: { x: -95, z: -25 },
     ridges: [
       {
         // An arc around the eastern field, open on its far side.
-        points: arc({ x: 30, z: -40 }, 70, 95, 265),
-        heightM: 12,
-        widthM: 6,
-        taperM: 30,
+        points: arc({ x: 55, z: -25 }, 45, 95, 265),
+        heightM: 16,
+        widthM: 7,
+        taperM: 20,
       },
     ],
     ore: [
-      { id: 'east', x: 30, z: -40, tonnes: 5, radiusM: 30 },
-      { id: 'north', x: -70, z: 190, tonnes: 5, radiusM: 32 },
+      { id: 'east', x: 55, z: -25, tonnes: 5, radiusM: 25 },
+      { id: 'north', x: -30, z: 95, tonnes: 5, radiusM: 25 },
     ],
   },
-  facing: { x: 30, z: -40 },
+  facing: { x: 55, z: -25 },
   goalKg: 8000,
-  parTimeS: 3.25 * 3600,
-  parKWhPerTonne: 0.45,
+  parTimeS: 2.1 * 3600,
+  parKWhPerTonne: 0.3,
   startBuildings: ['lander', 'refinery'],
   creditsPerKg: 1,
   startCredits: 0,
@@ -132,4 +142,11 @@ function arc(center: { x: number; z: number }, radius: number, fromDeg: number, 
     const a = ((fromDeg + ((toDeg - fromDeg) * k) / steps) * Math.PI) / 180;
     return { x: Math.round(center.x + Math.cos(a) * radius), z: Math.round(center.z + Math.sin(a) * radius) };
   });
+}
+
+/** The mission's ore as cells, fresh for one play. Deterministic, so the page can draw it before the worker starts. */
+export function layOre(site: MissionSite): OreCells {
+  const cells = createOreCells(site.costmap.field.grid);
+  for (const field of site.ore) addOreField(cells, field, { seed: site.mission.map.seed, obstacles: site.costmap.obstacles });
+  return cells;
 }

@@ -143,6 +143,8 @@ export class TerrainLab {
         return `Assigned to ${event.fieldId}`;
       case 'noSweep':
         return `No drivable lane in ${event.fieldId}`;
+      case 'moving':
+        return 'Driving to a picked point';
       case 'departed':
         return `Trip ${event.trip} – out (${this.kWh(event.plannedJ)} kWh planned)`;
       case 'sweepStarted':
