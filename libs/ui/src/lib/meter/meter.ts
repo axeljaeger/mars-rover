@@ -22,7 +22,7 @@ import {
     '[attr.aria-valuenow]': 'percent()',
     '[attr.aria-valuetext]': 'valueText()',
     '[attr.aria-label]': 'label()',
-    '[class]': 'state()',
+    '[class]': 'hostClass()',
     '[style.--_level]': 'level()',
     '[style.--_reserve]': 'reserveLevel()',
   },
@@ -46,6 +46,8 @@ export class HudMeter {
   readonly value = input.required<number>();
   /** Reserve that must stay available, 0 to 1. 0 hides the mark. */
   readonly reserve = input(0);
+  /** Fill colour while above the reserve: go (energy), accent, or mars (ore, cargo). */
+  readonly tone = input<'go' | 'accent' | 'mars'>('go');
   /** Text shown and announced instead of the percentage, e.g. "38 kWh". */
   readonly text = input<string>();
 
@@ -67,6 +69,10 @@ export class HudMeter {
     if (level <= reserve + 0.1) return 'low';
     return 'ok';
   });
+
+  protected readonly hostClass = computed(
+    () => `${this.state()} tone-${this.tone()}`,
+  );
 }
 
 function clamp(v: number): number {

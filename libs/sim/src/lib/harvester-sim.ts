@@ -1,0 +1,417 @@
+import { z } from 'zod';
+import {
+  computeReturnField,
+  driveEnergyJ,
+  findPath,
+  heightAt,
+  nearestNode,
+  nodeToWorld,
+  planCoverage,
+  toCoord,
+  type Costmap,
+  type CoveragePlan,
+  type OreDeposit,
+  type ReturnField,
+  type WorldPoint,
+} from '@mars-rover/terrain';
+import type { Dock, UnloadStation } from './base-layout';
+
+/**
+ * The harvester as the simulation sees it. Driving energy comes from the
+ * traction battery only, and that is charged only at the ship. The small
+ * solar panel on the vehicle keeps electronics and radio alive; it never
+ * moves the wheels, so it does not appear here.
+ */
+export const HarvesterSpecSchema = z
+  .object({
+    batteryKWh: z.number().positive().default(1.5).describe('Usable traction battery'),
+    chargeKW: z.number().positive().default(2.5).describe("Charging power of the ship's umbilical"),
+    driveSpeedMps: z.number().positive().default(2.5),
+    sweepSpeedMps: z.number().positive().default(1).describe('Speed while scraping'),
+    hopperKg: z.number().positive().default(900).describe('Bin capacity'),
+    pickupKgPerM: z.number().positive().default(1.5).describe('Ore scraped up per metre of lane'),
+    unloadS: z.number().min(0).default(40).describe('Time to tip the bin on the refinery deck'),
+    reserveFactor: z
+      .number()
+      .min(1)
+      .default(1.25)
+      .describe('Safety margin on the energy the way home needs; turn back when the battery drops below it'),
+    turnPenalty: z.number().min(0).default(40).describe('Turn penalty for planned routes (see findPath)'),
+  })
+  .meta({ id: 'HarvesterSpec' });
+
+export type HarvesterSpec = z.output<typeof HarvesterSpecSchema>;
+
+export type HarvesterPhase =
+  | 'charging'
+  | 'outbound'
+  | 'sweeping'
+  | 'returning'
+  | 'unloading'
+  | 'docking'
+  /** Nothing left to do, or the field is out of range. */
+  | 'idle'
+  /** Traction battery empty away from the charger. */
+  | 'stranded';
+
+type DrivingPhase = 'outbound' | 'sweeping' | 'returning' | 'docking';
+
+/** Why a sweep ended. */
+export type TripEnd = 'hopperFull' | 'reserve' | 'layerDone' | 'depleted';
+
+/** What happened, as data: the UI words and translates it. */
+export type SimEvent = { readonly t: number } & (
+  | { readonly type: 'departed'; readonly trip: number; readonly plannedJ: number }
+  | { readonly type: 'sweepStarted' }
+  | { readonly type: 'turnedBack'; readonly reason: TripEnd; readonly batteryJ: number; readonly reserveJ: number }
+  | { readonly type: 'unloaded'; readonly kg: number }
+  | { readonly type: 'docked'; readonly batteryJ: number }
+  | { readonly type: 'outOfRange'; readonly neededJ: number }
+  | { readonly type: 'depleted' }
+  | { readonly type: 'stranded' }
+);
+
+/** Everything the simulation needs to know about the world. */
+export interface HarvestSite {
+  /** Terrain cost model; buildings must already be obstacles in it. */
+  readonly costmap: Costmap;
+  readonly dock: Dock;
+  readonly unload: UnloadStation;
+  readonly field: OreDeposit;
+}
+
+/** A piece of the trip driven at one speed. */
+interface Leg {
+  readonly phase: DrivingPhase;
+  readonly points: readonly WorldPoint[];
+  readonly speedMps: number;
+  /** Driven backwards: the vehicle keeps facing the other way. */
+  readonly reverse?: boolean;
+  /** Scraping ore along the way; `coverageStart` is the index of `points[0]` in the sweep. */
+  readonly coverageStart?: number;
+}
+
+/** A read-only snapshot for views. */
+export interface HarvesterState {
+  readonly t: number;
+  readonly phase: HarvesterPhase;
+  readonly position: WorldPoint;
+  /** Direction the vehicle faces, radians from +x towards +z. */
+  readonly heading: number;
+  readonly batteryJ: number;
+  readonly capacityJ: number;
+  /** Energy needed to get home from here with the current load, margin included. */
+  readonly reserveJ: number;
+  readonly loadKg: number;
+  readonly hopperKg: number;
+  readonly fieldRemainingKg: number;
+  readonly deliveredKg: number;
+  readonly trips: number;
+  /** Rest of the current trip, for drawing. */
+  readonly routeAhead: readonly WorldPoint[];
+  /** Index of the next sweep point; the next trip resumes there. */
+  readonly sweepCursor: number;
+  readonly lastTripEnd: TripEnd | null;
+}
+
+const EPS = 1e-6;
+
+/**
+ * One harvester shuttling between its charger, an ore field and the refinery.
+ *
+ * The loop: charge to full → reverse out of the bay → drive to where the last
+ * sweep stopped → sweep the meander until the bin is full, the layer is done
+ * or the battery reaches the return reserve → drive to the refinery, tip →
+ * back into the charging bay.
+ *
+ * The reserve is read from a {@link ReturnField}: one Dijkstra from the
+ * refinery gives the energy home from every node, so the check at each step
+ * costs nothing. It is scaled by the current mass (a full bin makes the
+ * climb out of the crater dearer) and by `reserveFactor`.
+ *
+ * Deterministic and framework-free: same site, same spec, same `advance()`
+ * calls → same state. It can run in the browser now and on the server later.
+ */
+export class HarvesterSim {
+  readonly spec: HarvesterSpec;
+  readonly coverage: CoveragePlan | null;
+  readonly returnField: ReturnField;
+  readonly events: SimEvent[] = [];
+
+  private t = 0;
+  private phase: HarvesterPhase = 'charging';
+  private position: WorldPoint;
+  private heading: number;
+  private batteryJ: number;
+  private readonly capacityJ: number;
+  private loadKg = 0;
+  private fieldRemainingKg: number;
+  private deliveredKg = 0;
+  private trips = 0;
+  private sweepCursor = 0;
+  private lastTripEnd: TripEnd | null = null;
+  private unloadLeftS = 0;
+  /** Energy from the refinery exit into the charging bay, empty. */
+  private readonly homeLegJ: number;
+
+  private legs: Leg[] = [];
+  /** Current segment within `legs[0]`: from `points[segment]` to `points[segment + 1]`. */
+  private segment = 0;
+
+  /**
+   * @param options.returnField precomputed {@link computeReturnField} to the refinery entry;
+   *   computing it takes about a second on a full map, so sims on the same site can share one.
+   */
+  constructor(
+    readonly site: HarvestSite,
+    spec: z.input<typeof HarvesterSpecSchema> = {},
+    options: { returnField?: ReturnField } = {},
+  ) {
+    this.spec = HarvesterSpecSchema.parse(spec);
+    const { costmap, dock, unload, field } = site;
+    this.capacityJ = this.spec.batteryKWh * 3.6e6;
+    this.batteryJ = this.capacityJ;
+    this.fieldRemainingKg = field.tonnes * 1000;
+    this.position = dock.at;
+    this.heading = Math.atan2(dock.at.z - dock.approach.z, dock.at.x - dock.approach.x);
+    this.coverage = planCoverage(costmap, { center: field, radiusM: field.radiusM });
+    this.returnField = options.returnField ?? computeReturnField(costmap, nearestNode(costmap.field.grid, unload.entry));
+    this.homeLegJ = this.energyOf([unload.deck, unload.exit, ...this.route(unload.exit, dock.approach), dock.at], 0);
+    if (!this.coverage) this.idle();
+  }
+
+  get state(): HarvesterState {
+    return {
+      t: this.t,
+      phase: this.phase,
+      position: this.position,
+      heading: this.heading,
+      batteryJ: this.batteryJ,
+      capacityJ: this.capacityJ,
+      reserveJ: this.reserveAt(this.position, this.loadKg),
+      loadKg: this.loadKg,
+      hopperKg: this.spec.hopperKg,
+      fieldRemainingKg: this.fieldRemainingKg,
+      deliveredKg: this.deliveredKg,
+      trips: this.trips,
+      routeAhead: this.routeAhead(),
+      sweepCursor: this.sweepCursor,
+      lastTripEnd: this.lastTripEnd,
+    };
+  }
+
+  /**
+   * Energy (J) the way home needs from `p` with `loadKg` on board, margin included:
+   * to the refinery (loaded), then empty into the charging bay.
+   */
+  reserveAt(p: WorldPoint, loadKg: number): number {
+    const node = nearestNode(this.site.costmap.field.grid, p);
+    const massKg = this.site.costmap.vehicle.massKg;
+    const toRefinery = this.returnField.energyJ[node] * ((massKg + loadKg) / massKg);
+    return (toRefinery + this.homeLegJ) * this.spec.reserveFactor;
+  }
+
+  /** Runs the simulation forward by `dtS` seconds. */
+  advance(dtS: number): void {
+    let left = dtS;
+    // Every pass either uses up time or changes the phase/leg, so the loop ends.
+    for (let guard = 0; left > EPS && guard < 10000; guard++) {
+      switch (this.phase) {
+        case 'charging':
+          left = this.charge(left);
+          break;
+        case 'unloading':
+          left = this.tip(left);
+          break;
+        case 'idle':
+        case 'stranded':
+          this.t += left;
+          left = 0;
+          break;
+        default:
+          left = this.drive(left);
+      }
+    }
+  }
+
+  private charge(dtS: number): number {
+    const needed = (this.capacityJ - this.batteryJ) / (this.spec.chargeKW * 1000);
+    const used = Math.min(dtS, needed);
+    this.batteryJ = Math.min(this.capacityJ, this.batteryJ + used * this.spec.chargeKW * 1000);
+    this.t += used;
+    if (this.batteryJ >= this.capacityJ - EPS) this.depart();
+    return dtS - used;
+  }
+
+  private depart(): void {
+    const { dock } = this.site;
+    const coverage = this.coverage;
+    if (!coverage || this.fieldRemainingKg <= 0) return this.idle();
+    const entry = coverage.path[this.sweepCursor];
+    const outbound = [dock.approach, ...this.route(dock.approach, entry), entry];
+    const plannedJ = this.energyOf([dock.at, dock.approach], 0) + this.energyOf(outbound, 0);
+    const neededJ = plannedJ + this.reserveAt(entry, 0);
+    if (neededJ > this.capacityJ) {
+      this.events.push({ t: this.t, type: 'outOfRange', neededJ });
+      return this.idle();
+    }
+    this.trips++;
+    this.events.push({ t: this.t, type: 'departed', trip: this.trips, plannedJ });
+    const sweep = { phase: 'sweeping', speedMps: this.spec.sweepSpeedMps } as const;
+    const { path } = coverage;
+    this.setLegs([
+      { phase: 'outbound', points: [dock.at, dock.approach], speedMps: this.spec.driveSpeedMps / 2, reverse: true },
+      { phase: 'outbound', points: outbound, speedMps: this.spec.driveSpeedMps },
+      { ...sweep, points: path.slice(this.sweepCursor), coverageStart: this.sweepCursor },
+      // Swept to the end of the meander: the next layer starts at its beginning.
+      ...(this.sweepCursor > 0
+        ? [
+            { ...sweep, points: [path[path.length - 1], ...this.route(path[path.length - 1], path[0]), path[0]] },
+            { ...sweep, points: path, coverageStart: 0 },
+          ]
+        : []),
+    ]);
+  }
+
+  /** Drives along the current leg for at most `dtS` seconds. */
+  private drive(dtS: number): number {
+    const leg = this.legs[0];
+    if (!leg) {
+      this.arrive();
+      return dtS;
+    }
+    if (this.segment >= leg.points.length - 1) {
+      this.finishLeg(leg);
+      return dtS;
+    }
+    const target = leg.points[this.segment + 1];
+    const dx = target.x - this.position.x;
+    const dz = target.z - this.position.z;
+    const distance = Math.hypot(dx, dz);
+    if (distance < EPS) {
+      this.segment++;
+      return dtS;
+    }
+    const step = Math.min(distance, leg.speedMps * dtS);
+    const to = step >= distance ? target : { x: this.position.x + (dx * step) / distance, z: this.position.z + (dz * step) / distance };
+
+    const energy = this.energyOf([this.position, to], this.loadKg);
+    if (energy > this.batteryJ) {
+      this.batteryJ = 0;
+      this.phase = 'stranded';
+      this.events.push({ t: this.t, type: 'stranded' });
+      return dtS;
+    }
+    this.batteryJ -= energy;
+    this.heading = leg.reverse ? Math.atan2(-dz, -dx) : Math.atan2(dz, dx);
+    this.position = to;
+    this.t += step / leg.speedMps;
+    if (step >= distance) this.segment++;
+
+    if (leg.coverageStart !== undefined) {
+      this.sweepCursor = leg.coverageStart + this.segment;
+      const picked = Math.min(this.spec.pickupKgPerM * step, this.spec.hopperKg - this.loadKg, this.fieldRemainingKg);
+      this.loadKg += picked;
+      this.fieldRemainingKg -= picked;
+      if (this.fieldRemainingKg <= EPS) this.turnBack('depleted');
+      else if (this.loadKg >= this.spec.hopperKg - EPS) this.turnBack('hopperFull');
+    }
+    if ((this.phase === 'outbound' || this.phase === 'sweeping') && this.batteryJ < this.reserveAt(this.position, this.loadKg)) {
+      this.turnBack('reserve');
+    }
+    return dtS - step / leg.speedMps;
+  }
+
+  private finishLeg(leg: Leg): void {
+    this.legs.shift();
+    this.segment = 0;
+    if (leg.coverageStart !== undefined && leg.points.length + leg.coverageStart >= (this.coverage?.path.length ?? 0)) this.sweepCursor = 0;
+    const next = this.legs[0];
+    if (!next) return this.arrive();
+    if (next.phase === 'sweeping' && this.phase !== 'sweeping') this.events.push({ t: this.t, type: 'sweepStarted' });
+    this.phase = next.phase;
+  }
+
+  private turnBack(reason: TripEnd): void {
+    const { unload } = this.site;
+    this.lastTripEnd = reason;
+    this.events.push({ t: this.t, type: 'turnedBack', reason, batteryJ: this.batteryJ, reserveJ: this.reserveAt(this.position, this.loadKg) });
+    this.setLegs([
+      { phase: 'returning', points: [this.position, ...this.route(this.position, unload.entry), unload.entry], speedMps: this.spec.driveSpeedMps },
+      { phase: 'returning', points: [unload.entry, unload.deck], speedMps: this.spec.driveSpeedMps / 2 },
+    ]);
+  }
+
+  private arrive(): void {
+    if (this.phase === 'returning') {
+      this.phase = 'unloading';
+      this.unloadLeftS = this.spec.unloadS;
+    } else if (this.phase === 'docking') {
+      this.phase = 'charging';
+      this.events.push({ t: this.t, type: 'docked', batteryJ: this.batteryJ });
+    } else if (this.phase === 'outbound' || this.phase === 'sweeping') {
+      this.turnBack('layerDone');
+    }
+  }
+
+  private tip(dtS: number): number {
+    const used = Math.min(dtS, this.unloadLeftS);
+    this.unloadLeftS -= used;
+    this.t += used;
+    if (this.unloadLeftS <= EPS) {
+      const { dock, unload } = this.site;
+      this.events.push({ t: this.t, type: 'unloaded', kg: this.loadKg });
+      this.deliveredKg += this.loadKg;
+      this.loadKg = 0;
+      if (this.fieldRemainingKg <= EPS) this.events.push({ t: this.t, type: 'depleted' });
+      this.setLegs([
+        { phase: 'docking', points: [unload.deck, unload.exit], speedMps: this.spec.driveSpeedMps / 2 },
+        { phase: 'docking', points: [unload.exit, ...this.route(unload.exit, dock.approach), dock.approach], speedMps: this.spec.driveSpeedMps },
+        { phase: 'docking', points: [dock.approach, dock.at], speedMps: this.spec.driveSpeedMps / 2 },
+      ]);
+    }
+    return dtS - used;
+  }
+
+  private idle(): void {
+    this.phase = 'idle';
+    this.legs = [];
+  }
+
+  private setLegs(legs: Leg[]): void {
+    this.legs = legs.filter((leg) => leg.points.length >= 2);
+    this.segment = 0;
+    if (this.legs[0]) this.phase = this.legs[0].phase;
+  }
+
+  /** Inner points of the planned route from `a` to `b` (A* with turn penalty); empty if there is none. */
+  private route(a: WorldPoint, b: WorldPoint): WorldPoint[] {
+    const { costmap } = this.site;
+    const { grid } = costmap.field;
+    const path = findPath(costmap, nearestNode(grid, a), nearestNode(grid, b), { turnPenalty: this.spec.turnPenalty });
+    return (path?.nodes ?? []).map((n) => {
+      const { i, j } = toCoord(grid, n);
+      return nodeToWorld(grid, i, j);
+    });
+  }
+
+  /** Driving energy along a polyline with `loadKg` on board. */
+  private energyOf(points: readonly WorldPoint[], loadKg: number): number {
+    const { field, vehicle } = this.site.costmap;
+    const loaded = { ...vehicle, massKg: vehicle.massKg + loadKg };
+    let total = 0;
+    for (let k = 1; k < points.length; k++) {
+      const a = points[k - 1];
+      const b = points[k];
+      const rise = heightAt(field, b) - heightAt(field, a);
+      total += driveEnergyJ(loaded, Math.hypot(b.x - a.x, b.z - a.z, rise), rise);
+    }
+    return total;
+  }
+
+  private routeAhead(): WorldPoint[] {
+    const [first, ...rest] = this.legs;
+    if (!first) return [];
+    return [this.position, ...first.points.slice(this.segment + 1), ...rest.flatMap((leg) => leg.points.slice(1))];
+  }
+}

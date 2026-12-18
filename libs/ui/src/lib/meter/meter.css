@@ -5,6 +5,14 @@
   min-width: 10rem;
 }
 
+:host(.tone-accent) {
+  --_color: var(--mr-accent);
+}
+
+:host(.tone-mars) {
+  --_color: var(--mr-mars);
+}
+
 :host(.low) {
   --_color: var(--mr-warn);
 }

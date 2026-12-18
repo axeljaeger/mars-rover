@@ -8,11 +8,12 @@ const meta: Meta<HudMeter> = {
   argTypes: {
     value: { control: { type: 'range', min: 0, max: 1, step: 0.01 } },
     reserve: { control: { type: 'range', min: 0, max: 1, step: 0.01 } },
+    tone: { control: 'inline-radio', options: ['go', 'accent', 'mars'] },
   },
   args: { label: 'Batterie', value: 0.72, reserve: 0.25 },
   render: (args) => ({
     props: args,
-    template: `<hud-meter style="width: 18rem" [label]="label" [value]="value" [reserve]="reserve" [text]="text" />`,
+    template: `<hud-meter style="width: 18rem" [label]="label" [value]="value" [reserve]="reserve" [tone]="tone" [text]="text" />`,
   }),
 };
 export default meta;

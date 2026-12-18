@@ -28,6 +28,9 @@
       "path": "./tsconfig.app.json"
     },
     {
+      "path": "./tsconfig.worker.json"
+    },
+    {
       "path": "./.storybook/tsconfig.json"
     }
   ]

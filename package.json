@@ -12,7 +12,7 @@
     "dev:db": "docker compose up -d mongo mongo-express",
     "dev:frontend": "PORT=${CMUX_PORT:-4200} nx serve mars-rover --tui=false",
     "dev:backend": "PORT=$((${CMUX_PORT:-3000} + 1)) nx serve mars-rover-backend --tui=false",
-    "lint": "nx run-many -t eslint:lint -p mars-rover-api mars-rover-shared terrain ui mars-rover-backend mars-rover --parallel=3",
+    "lint": "nx run-many -t eslint:lint -p mars-rover-api mars-rover-shared terrain sim ui mars-rover-backend mars-rover --parallel=3",
     "test": "nx run-many -t test",
     "test:watch": "nx test --watch",
     "e2e": "nx e2e",

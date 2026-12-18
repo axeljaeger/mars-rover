@@ -84,3 +84,44 @@ output {
   font-size: 0.8rem;
   color: var(--mr-text-muted);
 }
+
+.run {
+  left: auto;
+  right: 1rem;
+  width: 21rem;
+
+  h2 {
+    margin: 0.25rem 0 0;
+    font-family: var(--mr-font-display);
+    font-size: 0.95rem;
+    font-weight: normal;
+  }
+
+  .alert {
+    color: var(--mr-danger);
+  }
+}
+
+.run hud-meter {
+  min-width: 0;
+}
+
+.run-error {
+  position: absolute;
+  right: 1rem;
+  top: 1rem;
+}
+
+.log {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.75rem;
+  display: grid;
+  gap: 0.2rem;
+
+  time {
+    font-family: var(--mr-font-mono);
+    color: var(--mr-text-muted);
+  }
+}

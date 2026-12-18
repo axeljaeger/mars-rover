@@ -1,12 +1,15 @@
 <canvas
   terrainLabCanvas
   [costmap]="costmap()"
-  [base]="crater().base"
   [ore]="crater().ore"
   [goal]="goal()"
-  [route]="plan().path?.nodes ?? null"
-  [sweep]="plan().mission?.coverage?.path ?? null"
-  [homeRoute]="plan().mission?.inbound?.nodes ?? null"
+  [route]="run.state() ? null : (plan().path?.nodes ?? null)"
+  [sweep]="run.state() ? null : (plan().mission?.coverage?.path ?? null)"
+  [homeRoute]="run.state() ? null : (plan().mission?.inbound?.nodes ?? null)"
+  [buildings]="site().layout.buildings"
+  [boulders]="crater().obstacles"
+  [harvester]="run.state()"
+  [follow]="follow()"
   (pointPicked)="goal.set($event)"
 ></canvas>
 
@@ -85,5 +88,46 @@
   </ul>
 
   <p class="hint">Pick an ore field for a full trip, or click the ground for a plain route.</p>
+  @if (plan().mission) {
+    <button type="button" hudButton variant="go" (click)="startRun()">Run harvester on {{ depositId() }}</button>
+  }
   <button type="button" hudButton (click)="newCrater()">New crater</button>
 </section>
+
+@if (run.state(); as state) {
+  <section hudPanel class="panel run" aria-label="Harvester">
+    <header>
+      <span class="hud-label">Harvester · trip {{ state.trips }} · {{ clock(state.t) }}</span>
+      <h2 [class.alert]="state.phase === 'stranded' || state.phase === 'idle'">{{ phaseLabels[state.phase] }}</h2>
+    </header>
+
+    @if (gauges(); as g) {
+      <hud-meter label="Battery" [value]="g.battery / 100" [reserve]="g.reserve / 100" [text]="kWh(state.batteryJ) + ' kWh'" />
+      <p class="hint">Reserve to get home: {{ kWh(state.reserveJ) }} kWh</p>
+      <hud-meter label="Bin" tone="mars" [value]="g.bin / 100" [text]="state.loadKg.toFixed(0) + ' kg'" />
+      <hud-meter label="Field" tone="mars" [value]="g.field / 100" [text]="(state.fieldRemainingKg / 1000).toFixed(1) + ' t'" />
+    }
+
+    <dl class="hud-readout">
+      <dt>Delivered</dt>
+      <dd>{{ (state.deliveredKg / 1000).toFixed(2) }} t</dd>
+    </dl>
+
+    <ol class="log">
+      @for (event of run.log(); track event.t + event.type) {
+        <li><time>{{ clock(event.t) }}</time> {{ describe(event) }}</li>
+      }
+    </ol>
+
+    <div class="goals">
+      <span class="hud-label">Speed</span>
+      @for (warp of warps; track warp) {
+        <button type="button" hudButton [attr.aria-pressed]="run.warp() === warp" (click)="run.setWarp(warp)">×{{ warp }}</button>
+      }
+      <button type="button" hudButton [attr.aria-pressed]="follow()" (click)="follow.set(!follow())">Follow</button>
+      <button type="button" hudButton variant="danger" (click)="run.stop()">Stop</button>
+    </div>
+  </section>
+} @else if (run.error(); as error) {
+  <p hudBadge tone="danger" class="run-error">{{ error }}</p>
+}
