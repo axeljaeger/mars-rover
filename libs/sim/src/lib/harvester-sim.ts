@@ -49,12 +49,16 @@ export type HarvesterPhase =
   | 'returning'
   | 'unloading'
   | 'docking'
-  /** Nothing left to do, or the field is out of range. */
+  /** At the charging bay's approach, waiting for another harvester to leave the bay. */
+  | 'queued'
+  /** Driving to the parking spot to wait for orders. */
+  | 'parking'
+  /** Waiting for orders: nothing assigned, field exhausted or out of range. */
   | 'idle'
   /** Traction battery empty away from the charger. */
   | 'stranded';
 
-type DrivingPhase = 'outbound' | 'sweeping' | 'returning' | 'docking';
+type DrivingPhase = 'outbound' | 'sweeping' | 'returning' | 'docking' | 'parking';
 
 /** Why a sweep ended. */
 export type TripEnd = 'hopperFull' | 'reserve' | 'layerDone' | 'depleted';
@@ -90,6 +94,29 @@ export interface HarvestSite {
  */
 export type OreStock = Map<string, number>;
 
+/**
+ * The ship has one charging bay. Harvesters claim it before they back in and
+ * release it when they leave; whoever comes while it is taken queues at the
+ * approach. Several harvesters share one bay object.
+ */
+export class ChargingBay {
+  private occupant: string | null = null;
+
+  get occupiedBy(): string | null {
+    return this.occupant;
+  }
+
+  claim(id: string): boolean {
+    if (this.occupant !== null && this.occupant !== id) return false;
+    this.occupant = id;
+    return true;
+  }
+
+  release(id: string): void {
+    if (this.occupant === id) this.occupant = null;
+  }
+}
+
 /** Where the charger gets its energy (see `PowerGrid`). */
 export interface PowerSupply {
   /** Delivers up to `requestJ` now; returns what it could. */
@@ -109,6 +136,8 @@ interface Leg {
   readonly speedMps: number;
   /** Driven backwards: the vehicle keeps facing the other way. */
   readonly reverse?: boolean;
+  /** Backs into the charging bay (the bay has been claimed). */
+  readonly intoBay?: boolean;
   /** Scraping ore along the way; `coverageStart` is the index of `points[0]` in the sweep. */
   readonly coverageStart?: number;
   /** The job the sweep belongs to; it may have been reassigned since. */
@@ -117,6 +146,7 @@ interface Leg {
 
 /** A read-only snapshot for views. */
 export interface HarvesterState {
+  readonly id: string;
   readonly t: number;
   readonly phase: HarvesterPhase;
   readonly position: WorldPoint;
@@ -168,8 +198,12 @@ export class HarvesterSim {
   readonly ore: OreStock;
   readonly events: SimEvent[] = [];
 
-  private t = 0;
+  readonly id: string;
+  private t: number;
   private phase: HarvesterPhase = 'charging';
+  private inBay = false;
+  private readonly bay: ChargingBay;
+  private readonly park: WorldPoint | null;
   private position: WorldPoint;
   private heading: number;
   private batteryJ: number;
@@ -183,7 +217,7 @@ export class HarvesterSim {
   private job: Job | null = null;
   private readonly coverages = new Map<string, CoveragePlan | null>();
   /** Where each field's sweep stopped; the next trip there resumes at that point. */
-  private readonly cursors = new Map<string, number>();
+  private readonly cursors: Map<string, number>;
   private lastTripEnd: TripEnd | null = null;
   private unloadLeftS = 0;
   /** Energy from the refinery exit into the charging bay, empty. */
@@ -198,24 +232,45 @@ export class HarvesterSim {
    *   computing it takes about a second on a full map, so sims on the same site can share one.
    * @param options.ore shared ore stock; fields missing from it start full.
    * @param options.power where charging energy comes from; without one the charger always delivers `chargeKW`.
+   * @param options.bay shared charging bay; several harvesters take turns in it.
+   * @param options.cursors shared sweep progress per field, so a second harvester carries on where the first got to.
+   * @param options.park where it waits for orders. With one, it starts there (battery full) and parks
+   *   whenever it runs out of work; without one it starts and waits in the charging bay.
+   * @param options.startS simulation time it joins at (a harvester delivered mid-mission).
    */
   constructor(
     readonly site: HarvestSite,
     spec: z.input<typeof HarvesterSpecSchema> = {},
-    options: { returnField?: ReturnField; ore?: OreStock; power?: PowerSupply } = {},
+    options: {
+      id?: string;
+      returnField?: ReturnField;
+      ore?: OreStock;
+      power?: PowerSupply;
+      bay?: ChargingBay;
+      cursors?: Map<string, number>;
+      park?: WorldPoint;
+      startS?: number;
+    } = {},
   ) {
     this.spec = HarvesterSpecSchema.parse(spec);
     const { costmap, dock, unload, field } = site;
     this.capacityJ = this.spec.batteryKWh * 3.6e6;
     this.batteryJ = this.capacityJ;
+    this.id = options.id ?? 'harvester';
+    this.t = options.startS ?? 0;
     this.ore = options.ore ?? new Map();
     this.power = options.power ?? null;
-    this.position = dock.at;
+    this.bay = options.bay ?? new ChargingBay();
+    this.cursors = options.cursors ?? new Map();
+    this.park = options.park ?? null;
+    this.position = this.park ?? dock.at;
     this.heading = Math.atan2(dock.at.z - dock.approach.z, dock.at.x - dock.approach.x);
+    if (!this.park) this.inBay = this.bay.claim(this.id);
+    this.phase = this.park ? 'idle' : 'charging';
     this.returnField = options.returnField ?? computeReturnField(costmap, nearestNode(costmap.field.grid, unload.entry));
     this.homeLegJ = this.energyOf([unload.deck, unload.exit, ...this.route(unload.exit, dock.approach), dock.at], 0);
     if (field) this.assign(field);
-    else this.idle();
+    else this.phase = 'idle';
   }
 
   /** Sweep plan of the assigned field; `null` without a job or if nothing there is drivable. */
@@ -236,7 +291,33 @@ export class HarvesterSim {
     if (!this.ore.has(field.id)) this.ore.set(field.id, field.tonnes * 1000);
     this.job = { field, coverage: this.coverages.get(field.id) ?? null };
     this.events.push({ t: this.t, type: 'assigned', fieldId: field.id });
-    if (this.phase === 'idle') this.phase = 'charging';
+    if (this.phase !== 'idle' && this.phase !== 'parking') return;
+    if (this.inBay) this.phase = 'charging';
+    // Parked with a full battery: straight to work. Otherwise charge first.
+    else if (this.batteryJ >= this.capacityJ - EPS) this.depart();
+    else this.goToBay();
+  }
+
+  /** Drives to the charging bay's approach; there it backs in or queues. */
+  private goToBay(): void {
+    const { dock } = this.site;
+    this.setLegs([{ phase: 'docking', points: [this.position, ...this.route(this.position, dock.approach), dock.approach], speedMps: this.spec.driveSpeedMps }]);
+    if (!this.legs.length) this.enterBay();
+  }
+
+  /** At the approach: back in if the bay is free, else wait. */
+  private enterBay(): void {
+    const { dock } = this.site;
+    if (!this.bay.claim(this.id)) {
+      this.phase = 'queued';
+      return;
+    }
+    this.setLegs([{ phase: 'docking', points: [dock.approach, dock.at], speedMps: this.spec.driveSpeedMps / 2, intoBay: true }]);
+  }
+
+  private leaveBay(): void {
+    this.inBay = false;
+    this.bay.release(this.id);
   }
 
   private remainingKg(job: Job | null | undefined): number {
@@ -249,6 +330,7 @@ export class HarvesterSim {
 
   get state(): HarvesterState {
     return {
+      id: this.id,
       t: this.t,
       phase: this.phase,
       position: this.position,
@@ -293,6 +375,14 @@ export class HarvesterSim {
         case 'unloading':
           left = this.tip(left);
           break;
+        case 'queued':
+          if (this.bay.occupiedBy === null) {
+            this.enterBay();
+            break;
+          }
+          this.t += left;
+          left = 0;
+          break;
         case 'idle':
         case 'stranded':
           this.t += left;
@@ -334,19 +424,22 @@ export class HarvesterSim {
     }
     const cursor = this.cursorOf(job);
     const entry = coverage.path[cursor];
-    const outbound = [dock.approach, ...this.route(dock.approach, entry), entry];
-    const plannedJ = this.energyOf([dock.at, dock.approach], 0) + this.energyOf(outbound, 0);
+    const from = this.inBay ? dock.approach : this.position;
+    const outbound = [from, ...this.route(from, entry), entry];
+    const plannedJ = (this.inBay ? this.energyOf([dock.at, dock.approach], 0) : 0) + this.energyOf(outbound, 0);
     const neededJ = plannedJ + this.reserveAt(entry, 0);
     if (neededJ > this.capacityJ) {
       this.events.push({ t: this.t, type: 'outOfRange', neededJ });
       return this.idle();
     }
+    const backOut = this.inBay;
+    if (backOut) this.leaveBay();
     this.trips++;
     this.events.push({ t: this.t, type: 'departed', trip: this.trips, fieldId: job.field.id, plannedJ });
     const sweep = { phase: 'sweeping', speedMps: this.spec.sweepSpeedMps, job } as const;
     const { path } = coverage;
     this.setLegs([
-      { phase: 'outbound', points: [dock.at, dock.approach], speedMps: this.spec.driveSpeedMps / 2, reverse: true },
+      ...(backOut ? [{ phase: 'outbound', points: [dock.at, dock.approach], speedMps: this.spec.driveSpeedMps / 2, reverse: true } as const] : []),
       { phase: 'outbound', points: outbound, speedMps: this.spec.driveSpeedMps },
       { ...sweep, points: path.slice(cursor), coverageStart: cursor },
       // Swept to the end of the meander: the next layer starts at its beginning.
@@ -414,6 +507,7 @@ export class HarvesterSim {
   private finishLeg(leg: Leg): void {
     this.legs.shift();
     this.segment = 0;
+    if (leg.intoBay) this.inBay = true;
     if (leg.coverageStart !== undefined && leg.job && leg.points.length + leg.coverageStart >= (leg.job.coverage?.path.length ?? 0)) {
       this.cursors.set(leg.job.field.id, 0);
     }
@@ -437,9 +531,13 @@ export class HarvesterSim {
     if (this.phase === 'returning') {
       this.phase = 'unloading';
       this.unloadLeftS = this.spec.unloadS;
+    } else if (this.phase === 'docking' && !this.inBay) {
+      this.enterBay();
     } else if (this.phase === 'docking') {
       this.phase = 'charging';
       this.events.push({ t: this.t, type: 'docked', batteryJ: this.batteryJ });
+    } else if (this.phase === 'parking') {
+      this.phase = 'idle';
     } else if (this.phase === 'outbound' || this.phase === 'sweeping') {
       this.turnBack('layerDone');
     }
@@ -457,16 +555,24 @@ export class HarvesterSim {
       if (this.job && this.remainingKg(this.job) <= EPS) this.events.push({ t: this.t, type: 'depleted', fieldId: this.job.field.id });
       this.setLegs([
         { phase: 'docking', points: [unload.deck, unload.exit], speedMps: this.spec.driveSpeedMps / 2 },
+        // At the approach it backs into the bay, or queues if another harvester is charging.
         { phase: 'docking', points: [unload.exit, ...this.route(unload.exit, dock.approach), dock.approach], speedMps: this.spec.driveSpeedMps },
-        { phase: 'docking', points: [dock.approach, dock.at], speedMps: this.spec.driveSpeedMps / 2 },
       ]);
     }
     return dtS - used;
   }
 
+  /** Out of work: wait for orders – at the parking spot if there is one, so the bay stays free. */
   private idle(): void {
-    this.phase = 'idle';
     this.legs = [];
+    this.phase = 'idle';
+    if (!this.park || !this.inBay) return;
+    const { dock } = this.site;
+    this.leaveBay();
+    this.setLegs([
+      { phase: 'parking', points: [dock.at, dock.approach], speedMps: this.spec.driveSpeedMps / 2, reverse: true },
+      { phase: 'parking', points: [dock.approach, ...this.route(dock.approach, this.park), this.park], speedMps: this.spec.driveSpeedMps },
+    ]);
   }
 
   private setLegs(legs: Leg[]): void {

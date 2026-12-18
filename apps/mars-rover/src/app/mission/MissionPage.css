@@ -157,3 +157,15 @@ h3 {
     font-size: 0.6rem;
   }
 }
+
+.fleet {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+
+  .hud-button {
+    min-height: 1.75rem;
+    padding: 0 0.5rem;
+    font-size: 0.6rem;
+  }
+}

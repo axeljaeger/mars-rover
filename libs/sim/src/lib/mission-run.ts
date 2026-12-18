@@ -1,6 +1,7 @@
 import { computeReturnField, nearestNode } from '@mars-rover/terrain';
 import type { BuildingKind } from './base-layout';
-import { HarvesterSim, type HarvesterState, type OreStock, type SimEvent } from './harvester-sim';
+import { ChargingBay, HarvesterSim, type HarvesterState, type OreStock, type SimEvent } from './harvester-sim';
+import type { ReturnField } from '@mars-rover/terrain';
 import type { BuildOption, MissionSite } from './missions';
 import { PowerGrid, type PowerState } from './power';
 
@@ -42,13 +43,24 @@ export interface BuildOptionState {
   readonly affordable: boolean;
 }
 
-/** Events of the mission on top of the harvester's. */
+/** Events of the mission: the harvesters' (tagged with which one) and the base's. */
 export type MissionEvent =
-  | SimEvent
+  | (SimEvent & { readonly harvesterId: string })
   | ({ readonly t: number } & (
       | { readonly type: 'constructionStarted'; readonly buildingId: string; readonly kind: BuildingKind; readonly cost: number }
       | { readonly type: 'built'; readonly buildingId: string; readonly kind: BuildingKind }
+      | { readonly type: 'harvesterOrdered'; readonly cost: number }
+      | { readonly type: 'harvesterArrived'; readonly harvesterId: string }
     ));
+
+export interface HarvesterOrderState {
+  readonly cost: number;
+  /** Landing pad standing, fewer harvesters than allowed, none on its way. */
+  readonly possible: boolean;
+  readonly affordable: boolean;
+  /** Progress of a delivery under way (0–1), else null. */
+  readonly inFlight: number | null;
+}
 
 /** A read-only snapshot for views. */
 export interface MissionState {
@@ -56,11 +68,12 @@ export interface MissionState {
   readonly goalKg: number;
   readonly deliveredKg: number;
   readonly credits: number;
-  readonly harvester: HarvesterState;
+  readonly harvesters: readonly HarvesterState[];
   readonly power: PowerState;
   readonly fields: readonly FieldState[];
   readonly buildings: readonly BuildingState[];
   readonly buildOptions: readonly BuildOptionState[];
+  readonly harvesterOrder: HarvesterOrderState;
   readonly outcome: MissionOutcome | null;
 }
 
@@ -88,11 +101,17 @@ export class MissionRun {
   readonly ore: OreStock = new Map();
   readonly power: PowerGrid;
   readonly events: MissionEvent[] = [];
-  private readonly harvester: HarvesterSim;
+  readonly bay = new ChargingBay();
+  private readonly harvesters: HarvesterSim[] = [];
+  private readonly returnField: ReturnField;
+  /** Sweep progress per field, shared by all harvesters. */
+  private readonly cursors = new Map<string, number>();
   private readonly standing = new Set<string>();
   private readonly constructions: Construction[] = [];
+  private delivery: { readonly startS: number; readonly doneS: number } | null = null;
   private credits: number;
-  private seenHarvesterEvents = 0;
+  private t = 0;
+  private readonly seenEvents = new Map<string, number>();
   private outcome: MissionOutcome | null = null;
 
   constructor(readonly site: MissionSite) {
@@ -101,17 +120,30 @@ export class MissionRun {
     for (const id of mission.startBuildings) this.standing.add(id);
     this.credits = mission.startCredits;
     this.power = new PowerGrid(mission.power);
-    const returnField = computeReturnField(costmap, nearestNode(costmap.field.grid, layout.unload.entry));
-    this.harvester = new HarvesterSim(
-      { costmap, dock: layout.dock, unload: layout.unload },
-      mission.harvester ?? {},
-      { returnField, ore: this.ore, power: this.power },
-    );
+    this.returnField = computeReturnField(costmap, nearestNode(costmap.field.grid, layout.unload.entry));
+    this.addHarvester();
+  }
+
+  private addHarvester(): HarvesterSim {
+    const { costmap, layout, mission } = this.site;
+    const harvester = new HarvesterSim({ costmap, dock: layout.dock, unload: layout.unload }, mission.harvester ?? {}, {
+      id: `harvester-${this.harvesters.length + 1}`,
+      returnField: this.returnField,
+      ore: this.ore,
+      power: this.power,
+      bay: this.bay,
+      cursors: this.cursors,
+      park: layout.parking[this.harvesters.length],
+      startS: this.t,
+    });
+    this.harvesters.push(harvester);
+    return harvester;
   }
 
   get state(): MissionState {
-    const harvester = this.harvester.state;
-    const t = this.outcome?.timeS ?? harvester.t;
+    const harvesters = this.harvesters.map((h) => h.state);
+    const t = this.outcome?.timeS ?? this.t;
+    const order = this.site.mission.harvesterOrder;
     const { layout, mission } = this.site;
     const buildings = layout.buildings.flatMap((b): BuildingState[] => {
       if (this.standing.has(b.id)) return [{ id: b.id, kind: b.kind, status: 'standing', progress: 1 }];
@@ -122,9 +154,9 @@ export class MissionRun {
     return {
       t,
       goalKg: mission.goalKg,
-      deliveredKg: harvester.deliveredKg,
+      deliveredKg: harvesters.reduce((sum, h) => sum + h.deliveredKg, 0),
       credits: this.credits,
-      harvester,
+      harvesters,
       power: this.power.state,
       fields: this.site.ore.map((field) => ({ id: field.id, tonnes: field.tonnes, remainingKg: this.ore.get(field.id) ?? 0 })),
       buildings,
@@ -135,17 +167,42 @@ export class MissionRun {
         plotFree: this.freePlot(option) !== null,
         affordable: this.credits >= option.cost,
       })),
+      harvesterOrder: {
+        cost: order.cost,
+        possible: this.canOrderHarvester(),
+        affordable: this.credits >= order.cost,
+        inFlight: this.delivery ? Math.min(1, (t - this.delivery.startS) / (this.delivery.doneS - this.delivery.startS)) : null,
+      },
       outcome: this.outcome,
     };
   }
 
-  /** Sends the harvester to an ore field; ignored once the mission is over. */
-  assign(fieldId: string): void {
+  /** Sends a harvester to an ore field; ignored once the mission is over. */
+  assign(harvesterId: string, fieldId: string): void {
     const field = this.site.ore.find((deposit) => deposit.id === fieldId);
     if (!field) throw new RangeError(`unknown ore field ${fieldId}`);
+    const harvester = this.harvesters.find((h) => h.id === harvesterId);
+    if (!harvester) throw new RangeError(`unknown harvester ${harvesterId}`);
     if (this.outcome) return;
-    this.harvester.assign(field);
+    harvester.assign(field);
     this.collectHarvesterEvents();
+  }
+
+  /**
+   * Orders one more harvester; the lander brings it to the landing pad.
+   * @returns false without a landing pad, credits, or when the fleet is complete.
+   */
+  orderHarvester(): boolean {
+    const { cost, deliveryS } = this.site.mission.harvesterOrder;
+    if (!this.canOrderHarvester() || this.credits < cost || this.outcome) return false;
+    this.credits -= cost;
+    this.delivery = { startS: this.t, doneS: this.t + deliveryS };
+    this.events.push({ t: this.t, type: 'harvesterOrdered', cost });
+    return true;
+  }
+
+  private canOrderHarvester(): boolean {
+    return this.standing.has('landing-pad') && !this.delivery && this.harvesters.length < this.site.mission.harvesterOrder.max;
   }
 
   /**
@@ -156,7 +213,7 @@ export class MissionRun {
     const option = this.site.mission.buildOptions.find((o) => o.kind === kind);
     const plot = option ? this.freePlot(option) : null;
     if (!option || !plot || this.credits < option.cost || this.outcome) return false;
-    const t = this.harvester.state.t;
+    const t = this.t;
     this.credits -= option.cost;
     this.constructions.push({ id: plot, kind, startS: t, doneS: t + option.buildS });
     this.events.push({ t, type: 'constructionStarted', buildingId: plot, kind, cost: option.cost });
@@ -169,18 +226,31 @@ export class MissionRun {
 
   private step(dtS: number): void {
     this.power.begin(dtS);
-    this.harvester.advance(dtS);
+    // In a fixed order, so the same commands always give the same mission.
+    for (const harvester of this.harvesters) harvester.advance(dtS);
     this.power.end();
-    this.finishConstructions(this.harvester.state.t);
+    this.t += dtS;
+    this.finishConstructions(this.t);
+    if (this.delivery && this.delivery.doneS <= this.t) {
+      this.delivery = null;
+      const harvester = this.addHarvester();
+      this.events.push({ t: this.t, type: 'harvesterArrived', harvesterId: harvester.id });
+    }
     this.collectHarvesterEvents();
   }
 
-  /** Forwards the harvester's new events, pays for ore and checks the goal. */
+  /** Forwards the harvesters' new events in time order, pays for ore and checks the goal. */
   private collectHarvesterEvents(): void {
     const { goalKg, creditsPerKg } = this.site.mission;
-    const fresh = this.harvester.events.slice(this.seenHarvesterEvents);
-    this.seenHarvesterEvents = this.harvester.events.length;
-    let delivered = this.harvester.state.deliveredKg - fresh.reduce((sum, e) => sum + (e.type === 'unloaded' ? e.kg : 0), 0);
+    const fresh = this.harvesters
+      .flatMap((h) => {
+        const seen = this.seenEvents.get(h.id) ?? 0;
+        this.seenEvents.set(h.id, h.events.length);
+        return h.events.slice(seen).map((event) => ({ ...event, harvesterId: h.id }));
+      })
+      .sort((a, b) => a.t - b.t);
+    const total = this.harvesters.reduce((sum, h) => sum + h.state.deliveredKg, 0);
+    let delivered = total - fresh.reduce((sum, e) => sum + (e.type === 'unloaded' ? e.kg : 0), 0);
     for (const event of fresh) {
       this.events.push(event);
       if (event.type === 'unloaded') {
@@ -198,7 +268,7 @@ export class MissionRun {
       this.constructions.splice(this.constructions.indexOf(job), 1);
       this.standing.add(job.id);
       if (job.kind === 'solar') this.power.addSolarField();
-      else this.power.addStorage(job.id);
+      else if (job.kind === 'battery') this.power.addStorage(job.id);
       this.events.push({ t: job.doneS, type: 'built', buildingId: job.id, kind: job.kind });
     }
   }
@@ -209,7 +279,7 @@ export class MissionRun {
 
   private finish(result: MissionOutcome['result'], timeS: number, deliveredKg: number): void {
     const { parTimeS, parKWhPerTonne } = this.site.mission;
-    const energyJ = this.harvester.state.energyUsedJ;
+    const energyJ = this.harvesters.reduce((sum, h) => sum + h.state.energyUsedJ, 0);
     const energyKWhPerTonne = deliveredKg > 0 ? energyJ / 3.6e6 / (deliveredKg / 1000) : Infinity;
     const complete = result === 'complete';
     const timeStar = complete && timeS <= parTimeS;
