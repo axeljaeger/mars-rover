@@ -1,7 +1,7 @@
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { createMissionSite, findMission, type BuildOption, type Building, type MissionEvent } from '@mars-rover/sim';
-import { planMission, type OreDeposit, type WorldPoint } from '@mars-rover/terrain';
+import { planCoverage, planMission, type CoveragePlan, type OreDeposit, type WorldPoint } from '@mars-rover/terrain';
 import { HudBadge, HudButton, HudMeter, HudPanel } from '@mars-rover/ui';
 import { TerrainLabCanvas } from '../terrain-lab/TerrainLabCanvas';
 import { MissionPlay } from './mission-play';
@@ -13,8 +13,10 @@ const kWh = (joules: number) => (joules / 3.6e6).toFixed(2);
  * site as the simulation worker – the map is deterministic – so it can draw
  * the terrain and preview routes at once, while the worker owns the clock.
  *
- * The player picks an ore field (button or click on the map), sees the
- * planned route and how A* searched for it, and sends the harvester.
+ * The player selects a harvester (click it or its button), picks an ore
+ * field (button or click), sees the planned route and how A* searched for
+ * it, and sends the harvester – or right-clicks the field to order it
+ * straight away. A selected harvester shows its meander and how far it got.
  */
 @Component({
   selector: 'app-mission-page',
@@ -34,6 +36,10 @@ export class MissionPage {
   });
 
   protected readonly selected = signal<OreDeposit | null>(null);
+  protected readonly selectedHarvesterId = signal('harvester-1');
+  protected readonly selectedHarvester = computed(
+    () => this.play.state()?.harvesters.find((h) => h.id === this.selectedHarvesterId()) ?? null,
+  );
   protected readonly showSearch = signal(true);
   protected readonly follow = signal(false);
 
@@ -60,7 +66,21 @@ export class MissionPage {
   /** The preview is for deciding; once the harvester works the field, its live route takes over. */
   protected readonly previewShown = computed(() => {
     const field = this.selected();
-    return field !== null && this.play.state()?.harvester.fieldId !== field.id ? this.preview() : null;
+    return field !== null && this.selectedHarvester()?.fieldId !== field.id ? this.preview() : null;
+  });
+
+  /** Sweep plans per field, computed once: the same planner the simulation uses, so the same meander. */
+  private readonly coverages = new Map<string, CoveragePlan | null>();
+
+  /** The selected harvester's meander, and how far along it the field has been swept. */
+  protected readonly harvesterSweep = computed(() => {
+    const site = this.site();
+    const harvester = this.selectedHarvester();
+    const field = site?.ore.find((o) => o.id === harvester?.fieldId);
+    if (!site || !harvester || !field) return null;
+    if (!this.coverages.has(field.id)) this.coverages.set(field.id, planCoverage(site.costmap, { center: field, radiusM: field.radiusM }));
+    const plan = this.coverages.get(field.id);
+    return plan ? { path: plan.path, done: harvester.sweepCursor } : null;
   });
 
   /**
@@ -84,11 +104,13 @@ export class MissionPage {
   protected readonly buildLabels: Partial<Record<string, string>> = {
     solar: 'Solar field',
     battery: 'Battery storage',
+    landingPad: 'Landing pad',
   };
-  protected readonly buildButtons: Record<BuildOption['kind'], string> = { solar: 'Solar', battery: 'Storage' };
+  protected readonly buildButtons: Record<BuildOption['kind'], string> = { solar: 'Solar', battery: 'Storage', landingPad: 'Pad' };
   protected readonly buildHints: Record<BuildOption['kind'], string> = {
     solar: '+0.6 kW generation',
     battery: 'stores surplus, charges fast',
+    landingPad: 'lets the lander bring another harvester',
   };
 
   /** Buildings under construction, for the progress readout. */
@@ -128,16 +150,37 @@ export class MissionPage {
     this.selected.set(field);
   }
 
-  /** A click on the map selects the ore field under it, if any. */
+  /** A click on the map selects the harvester under it, else the ore field under it. */
   protected pick(point: WorldPoint) {
-    const field = this.site()?.ore.find((o) => Math.hypot(o.x - point.x, o.z - point.z) <= o.radiusM + 10);
+    const harvester = this.play.state()?.harvesters.find((h) => Math.hypot(h.position.x - point.x, h.position.z - point.z) <= 8);
+    if (harvester) {
+      this.selectedHarvesterId.set(harvester.id);
+      this.selected.set(null);
+      return;
+    }
+    const field = this.fieldAt(point);
     if (field) this.selected.set(field);
+  }
+
+  /** Right click on a field: the selected harvester goes there. */
+  protected command(point: WorldPoint) {
+    const field = this.fieldAt(point);
+    if (!field || !this.play.state() || this.play.state()?.outcome) return;
+    this.selected.set(field);
+    this.play.assign(this.selectedHarvesterId(), field.id);
   }
 
   protected send() {
     const field = this.selected();
-    if (field) this.play.assign(field.id);
+    if (field) this.play.assign(this.selectedHarvesterId(), field.id);
   }
+
+  private fieldAt(point: WorldPoint): OreDeposit | null {
+    return this.site()?.ore.find((o) => Math.hypot(o.x - point.x, o.z - point.z) <= o.radiusM + 10) ?? null;
+  }
+
+  /** 'harvester-2' → 'H2'. */
+  protected readonly shortName = (id: string) => `H${id.split('-').pop()}`;
 
   protected readonly kW = (watts: number) => (watts / 1000).toFixed(1);
 
@@ -158,12 +201,25 @@ export class MissionPage {
     returning: 'Returning to the refinery',
     unloading: 'Tipping the bin',
     docking: 'Back to the charging bay',
+    queued: 'Waiting for the charging bay',
+    parking: 'Driving to the parking spot',
     idle: 'Waiting for orders',
     stranded: 'Stranded – battery empty',
   };
 
+  /** One log line; harvester events say which harvester once there is more than one. */
   protected describe(event: MissionEvent): string {
+    const text = this.describeEvent(event);
+    const many = (this.play.state()?.harvesters.length ?? 1) > 1;
+    return many && 'harvesterId' in event && event.type !== 'harvesterArrived' ? `${this.shortName(event.harvesterId)} · ${text}` : text;
+  }
+
+  private describeEvent(event: MissionEvent): string {
     switch (event.type) {
+      case 'harvesterOrdered':
+        return `Harvester ordered (${event.cost} cr) – the lander is on its way`;
+      case 'harvesterArrived':
+        return `${this.shortName(event.harvesterId)} landed – waiting for orders`;
       case 'constructionStarted':
         return `${this.buildLabels[event.kind] ?? event.kind} ordered (${event.cost} cr)`;
       case 'built':

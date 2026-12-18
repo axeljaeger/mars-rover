@@ -11,6 +11,7 @@ import { CreateIcoSphere } from '@babylonjs/core/Meshes/Builders/icoSphereBuilde
 import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
+import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import { CreateTube } from '@babylonjs/core/Meshes/Builders/tubeBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import '@babylonjs/core/Culling/ray';
@@ -51,10 +52,14 @@ export class TerrainLabCanvas implements OnDestroy {
   readonly ghosts = input<readonly string[]>([]);
   /** Boulder nodes (1 = rock). The costmap's obstacles also hold the buildings, which must not be drawn as rocks. */
   readonly boulders = input.required<Uint8Array>();
-  /** Live harvester from the simulation; `null` hides it. */
-  readonly harvester = input<HarvesterState | null>(null);
-  /** Keep the camera on the harvester. */
+  /** Live harvesters from the simulation. */
+  readonly harvesters = input<readonly HarvesterState[]>([]);
+  /** The selected harvester: ringed, its route ahead drawn, the camera can follow it. */
+  readonly selectedHarvester = input<string | null>(null);
+  /** Keep the camera on the selected harvester. */
   readonly follow = input(false);
+  /** Points of `sweep` already driven; drawn dimmer. */
+  readonly sweepDone = input(0);
   /** `slope` paints the vehicle's slope classes (lab), `natural` plain ground (missions). */
   readonly shading = input<TerrainShading>('slope');
   /** Nodes A* expanded, in order; replayed as a growing heatmap. */
@@ -62,6 +67,8 @@ export class TerrainLabCanvas implements OnDestroy {
   /** Where the camera starts looking, and from how far. */
   readonly frame = input<{ readonly center: WorldPoint; readonly radius: number } | null>(null);
   readonly pointPicked = output<WorldPoint>();
+  /** Right click (RTS-style order). */
+  readonly pointCommanded = output<WorldPoint>();
 
   private readonly canvas: HTMLCanvasElement = inject(ElementRef).nativeElement;
   private readonly view = createRenderLoop(this.canvas);
@@ -75,6 +82,8 @@ export class TerrainLabCanvas implements OnDestroy {
     home: this.material('home', rgb(sceneTheme.selected), 1, true),
     trip: this.material('trip', rgb(sceneTheme.rover), 1, true),
     // Lit: an unlit StandardMaterial shows only its emissive colour, which per-instance colours do not tint.
+    swept: this.material('swept', rgb(sceneTheme.node, 0.45), 0.3, true),
+    ring: this.material('ring', rgb(sceneTheme.edge), 1, true),
     explored: this.material('explored', [1, 1, 1], 0.35),
   };
 
@@ -88,8 +97,11 @@ export class TerrainLabCanvas implements OnDestroy {
   private buildingNodes: TransformNode[] = [];
   /** Bumped on every redraw, so a slow model load cannot place a stale building. */
   private buildingGeneration = 0;
-  private harvesterNode: TransformNode | null = null;
-  private harvesterModel: Promise<TransformNode> | null = null;
+  /** One model per harvester id; loading starts on first sight. */
+  private readonly harvesterNodes = new Map<string, TransformNode>();
+  private readonly harvesterLoads = new Set<string>();
+  private selectionRing: Mesh | null = null;
+  private sweepDoneMesh: Mesh | null = null;
   private tripMesh: Mesh | null = null;
   private tripKey = '';
   private exploredMesh: Mesh | null = null;
@@ -224,12 +236,17 @@ export class TerrainLabCanvas implements OnDestroy {
     this.homeMesh = this.tube('home', this.nodesToPath(this.homeRoute(), LIFT + 3), 1.6, this.materials.home);
   });
 
+  /** The meander; the part already driven dimmer, so the harvester's progress through the field shows. */
   private readonly drawSweep = effect(() => {
     const points = this.sweep();
+    const done = this.sweepDone();
     const { field } = this.costmap();
     this.sweepMesh?.dispose();
+    this.sweepDoneMesh?.dispose();
     const path = points?.map((p) => new Vector3(p.x, heightAt(field, p) + 0.8, p.z)) ?? null;
-    this.sweepMesh = this.tube('sweep', path, 0.6, this.materials.sweep);
+    const split = Math.min(done, (path?.length ?? 1) - 1);
+    this.sweepDoneMesh = path && split > 0 ? this.tube('swept', path.slice(0, split + 1), 0.45, this.materials.swept) : null;
+    this.sweepMesh = this.tube('sweep', path?.slice(Math.max(0, split)) ?? null, 0.6, this.materials.sweep);
   });
 
   private readonly drawBuildings = effect(() => {
@@ -249,13 +266,15 @@ export class TerrainLabCanvas implements OnDestroy {
     }
   });
 
-  /** Remaining route of the current trip leg; redrawn only when the plan changes, not on every snapshot. */
+  private readonly selectedState = computed(() => this.harvesters().find((h) => h.id === this.selectedHarvester()) ?? null);
+
+  /** Remaining route of the selected harvester's trip; redrawn only when the plan changes, not on every snapshot. */
   private readonly drawTrip = effect(() => {
-    const state = this.harvester();
+    const state = this.selectedState();
     const { field } = this.costmap();
     const route = state?.routeAhead ?? [];
     const end = route[route.length - 1];
-    const key = state ? `${state.phase}:${state.trips}:${end?.x}:${end?.z}` : '';
+    const key = state ? `${state.id}:${state.phase}:${state.trips}:${end?.x}:${end?.z}` : '';
     if (key === this.tripKey) return;
     this.tripKey = key;
     this.tripMesh?.dispose();
@@ -263,40 +282,47 @@ export class TerrainLabCanvas implements OnDestroy {
     this.tripMesh = this.tube('trip', path, 0.5, this.materials.trip);
   });
 
-  private readonly showHarvester = effect(() => {
-    const state = this.harvester();
-    if (!state) {
-      this.harvesterNode?.setEnabled(false);
-      return;
+  /** Loads a model for every harvester that appears; hides those that are gone. */
+  private readonly showHarvesters = effect(() => {
+    const states = this.harvesters();
+    for (const state of states) {
+      if (this.harvesterLoads.has(state.id)) continue;
+      this.harvesterLoads.add(state.id);
+      void loadModel(this.view.scene, 'harvester', state.id).then((node) => {
+        // First appearance: jump straight to the simulated pose.
+        placeOnGround(node, this.costmap().field, state.position, 0);
+        this.harvesterNodes.set(state.id, node);
+      });
     }
-    this.harvesterModel ??= loadModel(this.view.scene, 'harvester').then((node) => {
-      // First appearance: jump straight to the simulated pose.
-      const at = this.harvester()?.position;
-      if (at) placeOnGround(node, this.costmap().field, at, 0);
-      this.harvesterNode = node;
-      return node;
-    });
-    this.harvesterNode?.setEnabled(true);
+    const ids = new Set(states.map((h) => h.id));
+    for (const [id, node] of this.harvesterNodes) node.setEnabled(ids.has(id));
   });
 
   /**
-   * Snapshots arrive a few times per second; in between, the model glides
-   * towards the latest simulated pose so it moves smoothly at any time warp.
+   * Snapshots arrive a few times per second; in between, the models glide
+   * towards the latest simulated poses so they move smoothly at any time warp.
    */
-  private followHarvester() {
-    const node = this.harvesterNode;
-    const state = this.harvester();
-    if (!node || !state) return;
+  private moveHarvesters() {
     const { field } = this.costmap();
     const dt = Math.min(0.1, this.view.engine.getDeltaTime() / 1000);
     const k = 1 - Math.exp(-dt * 12);
-    const target = new Vector3(state.position.x, heightAt(field, state.position), state.position.z);
-    if (Vector3.Distance(node.position, target) > 40) node.position.copyFrom(target);
-    else node.position = Vector3.Lerp(node.position, target, k);
-    node.position.y = heightAt(field, { x: node.position.x, z: node.position.z });
-    const rotation = vehicleRotation(field, { x: node.position.x, z: node.position.z }, state.heading);
-    node.rotationQuaternion = node.rotationQuaternion ? Quaternion.Slerp(node.rotationQuaternion, rotation, k) : rotation;
+    for (const state of this.harvesters()) {
+      const node = this.harvesterNodes.get(state.id);
+      if (!node) continue;
+      const target = new Vector3(state.position.x, heightAt(field, state.position), state.position.z);
+      if (Vector3.Distance(node.position, target) > 40) node.position.copyFrom(target);
+      else node.position = Vector3.Lerp(node.position, target, k);
+      node.position.y = heightAt(field, { x: node.position.x, z: node.position.z });
+      const rotation = vehicleRotation(field, { x: node.position.x, z: node.position.z }, state.heading);
+      node.rotationQuaternion = node.rotationQuaternion ? Quaternion.Slerp(node.rotationQuaternion, rotation, k) : rotation;
+    }
 
+    const selected = this.selectedHarvester();
+    const node = selected ? this.harvesterNodes.get(selected) : undefined;
+    this.selectionRing ??= this.createRing();
+    this.selectionRing.setEnabled(!!node && node.isEnabled());
+    if (!node) return;
+    this.selectionRing.position.set(node.position.x, node.position.y + 0.3, node.position.z);
     if (this.follow()) {
       const camera = this.view.scene.activeCamera as ArcRotateCamera;
       // In place: assigning `target` would keep the camera where it is and only turn it.
@@ -304,8 +330,15 @@ export class TerrainLabCanvas implements OnDestroy {
     }
   }
 
+  private createRing(): Mesh {
+    const ring = CreateTorus('selection', { diameter: 7, thickness: 0.35, tessellation: 32 }, this.view.scene);
+    ring.material = this.materials.ring;
+    ring.isPickable = false;
+    return ring;
+  }
+
   /** Following starts close up; the user can still zoom and orbit. */
-  private readonly following = computed(() => this.follow() && this.harvester() !== null);
+  private readonly following = computed(() => this.follow() && this.selectedState() !== null);
   private readonly zoomToHarvester = effect(() => {
     if (!this.following()) return;
     const camera = this.view.scene.activeCamera as ArcRotateCamera;
@@ -352,15 +385,19 @@ export class TerrainLabCanvas implements OnDestroy {
     camera.attachControl(this.canvas, true);
 
     scene.onBeforeRenderObservable.add(() => {
-      this.followHarvester();
+      this.moveHarvesters();
       this.replaySearch();
     });
 
     scene.onPointerObservable.add((info) => {
-      if (info.type !== PointerEventTypes.POINTERTAP || info.event.button !== 0) return;
+      if (info.type !== PointerEventTypes.POINTERTAP) return;
       const point = info.pickInfo?.pickedPoint;
-      if (point) this.pointPicked.emit({ x: point.x, z: point.z });
+      if (!point) return;
+      if (info.event.button === 0) this.pointPicked.emit({ x: point.x, z: point.z });
+      if (info.event.button === 2) this.pointCommanded.emit({ x: point.x, z: point.z });
     });
+    // Right click gives orders; the browser menu would get in the way.
+    this.canvas.addEventListener('contextmenu', (event) => event.preventDefault());
   }
 
   private material(name: string, color: readonly [number, number, number], emissive: number, unlit = false) {

@@ -8,7 +8,7 @@ const site = createMissionSite(FIRST_SHIFT);
 const play = (run: MissionRun, hours: number, onIdle?: (run: MissionRun) => void) => {
   for (let s = 0; s < hours * 3600 && !run.state.outcome; s += 5) {
     run.advance(5);
-    if (run.state.harvester.phase === 'idle') onIdle?.(run);
+    if (run.state.harvesters[0].phase === 'idle') onIdle?.(run);
   }
   return run;
 };
@@ -33,17 +33,17 @@ describe('First shift', () => {
     expect(east.driven).toBeGreaterThanOrEqual(north.driven);
   });
 
-  it('waits at the charger until it gets a field', () => {
+  it('waits at its parking spot until it gets a field', () => {
     const run = play(new MissionRun(site), 0.5);
-    expect(run.state.harvester.phase).toBe('idle');
-    expect(run.state.harvester.trips).toBe(0);
+    expect(run.state.harvesters[0].phase).toBe('idle');
+    expect(run.state.harvesters[0].trips).toBe(0);
     expect(run.state.t).toBeGreaterThan(0);
   });
 
   it('can be won with the ship alone, but slowly: charging is the bottleneck', () => {
     const run = new MissionRun(site);
-    run.assign('north');
-    play(run, 8, (r) => r.assign('east'));
+    run.assign('harvester-1', 'north');
+    play(run, 8, (r) => r.assign('harvester-1', 'east'));
     const { outcome, fields } = run.state;
     expect(outcome?.result).toBe('complete');
     expect(outcome!.deliveredKg).toBeGreaterThanOrEqual(FIRST_SHIFT.goalKg);
@@ -58,29 +58,72 @@ describe('First shift', () => {
     expect(run.state.t).toBe(t);
   });
 
-  it('beats the par time with solar fields and a battery storage', () => {
+  it('beats the par time with solar fields and a second harvester', () => {
     const run = new MissionRun(site);
-    run.assign('north');
-    const orders: ('solar' | 'battery')[] = ['solar', 'solar', 'battery'];
+    run.assign('harvester-1', 'north');
+    const orders: ('solar' | 'landingPad' | 'harvester')[] = ['solar', 'landingPad', 'harvester', 'solar'];
     for (let s = 0; s < 8 * 3600 && !run.state.outcome; s += 5) {
       run.advance(5);
-      if (run.state.harvester.phase === 'idle') run.assign('east');
-      if (orders.length && run.build(orders[0])) orders.shift();
+      const { harvesters, fields } = run.state;
+      for (const h of harvesters.filter((h) => h.phase === 'idle')) {
+        const field = fields.find((f) => f.remainingKg > 0);
+        if (field) run.assign(h.id, field.id);
+      }
+      if (orders.length && (orders[0] === 'harvester' ? run.orderHarvester() : run.build(orders[0]))) orders.shift();
     }
-    const { outcome, power, buildings } = run.state;
+    const { outcome, power, harvesters } = run.state;
     expect(orders).toEqual([]);
     expect(outcome).toMatchObject({ result: 'complete', stars: 3 });
-    expect(power).toMatchObject({ solarFields: 2, storages: 1 });
-    expect(buildings.filter((b) => b.status === 'standing').map((b) => b.id)).toEqual(
-      expect.arrayContaining(['solar-1', 'solar-2', 'battery']),
+    expect(power.solarFields).toBe(2);
+    expect(harvesters).toHaveLength(2);
+    expect(harvesters.every((h) => h.deliveredKg > 0)).toBe(true);
+    expect(run.events.filter((e) => e.type === 'harvesterArrived')).toHaveLength(1);
+    // Both used the one charging bay: at some point one waited for the other.
+    expect(run.events.filter((e) => e.type === 'docked').map((e) => ('harvesterId' in e ? e.harvesterId : ''))).toEqual(
+      expect.arrayContaining(['harvester-1', 'harvester-2']),
     );
-    const built = run.events.filter((e) => e.type === 'built');
-    expect(built).toHaveLength(3);
+  });
+
+  it('flies in a harvester only with a landing pad, and parks it beside the pad', () => {
+    const rich = new MissionRun({ ...site, mission: { ...FIRST_SHIFT, startCredits: 10_000 } });
+    expect(rich.orderHarvester()).toBe(false);
+    expect(rich.build('landingPad')).toBe(true);
+    rich.advance(FIRST_SHIFT.buildOptions.find((o) => o.kind === 'landingPad')!.buildS + 5);
+    expect(rich.state.harvesterOrder.possible).toBe(true);
+    expect(rich.orderHarvester()).toBe(true);
+    expect(rich.orderHarvester()).toBe(false);
+    expect(rich.state.harvesterOrder.inFlight).toBe(0);
+    rich.advance(FIRST_SHIFT.harvesterOrder.deliveryS + 5);
+    const [, second] = rich.state.harvesters;
+    expect(second).toMatchObject({ id: 'harvester-2', phase: 'idle', position: site.layout.parking[1] });
+    // The fleet is complete.
+    expect(rich.state.harvesterOrder.possible).toBe(false);
+  });
+
+  it('lets only one harvester charge at a time', () => {
+    const rich = new MissionRun({ ...site, mission: { ...FIRST_SHIFT, startCredits: 10_000 } });
+    rich.build('landingPad');
+    rich.advance(605);
+    rich.orderHarvester();
+    rich.advance(905);
+    rich.assign('harvester-1', 'north');
+    rich.assign('harvester-2', 'east');
+    let both = false;
+    let queued = false;
+    for (let s = 0; s < 3 * 3600; s += 5) {
+      rich.advance(5);
+      const phases = rich.state.harvesters.map((h) => h.phase);
+      if (phases.every((p) => p === 'charging')) both = true;
+      if (phases.includes('queued')) queued = true;
+    }
+    expect(both).toBe(false);
+    expect(queued).toBe(true);
   });
 
   it('builds only with credits and on free plots', () => {
     const run = new MissionRun(site);
     expect(run.build('solar')).toBe(false);
+    expect(run.state.harvesters).toHaveLength(1);
     expect(run.state.buildOptions.find((o) => o.kind === 'solar')).toMatchObject({ affordable: false, plotFree: true });
     const rich = new MissionRun({ ...site, mission: { ...FIRST_SHIFT, startCredits: 10_000 } });
     expect(rich.build('solar')).toBe(true);
@@ -94,9 +137,9 @@ describe('First shift', () => {
 
   it('switches fields after the trip under way', () => {
     const run = new MissionRun(site);
-    run.assign('north');
+    run.assign('harvester-1', 'north');
     for (let s = 0; s < 3600 && !run.events.some((e) => e.type === 'departed'); s += 5) run.advance(5);
-    run.assign('east');
+    run.assign('harvester-1', 'east');
     for (let s = 0; s < 3 * 3600 && run.events.filter((e) => e.type === 'departed').length < 2; s += 5) run.advance(5);
     const trips = run.events.filter((e) => e.type === 'departed');
     expect(trips[trips.length - 1]).toMatchObject({ fieldId: 'east' });
@@ -105,7 +148,7 @@ describe('First shift', () => {
   it('awards stars only for the pars met', () => {
     const strict: MissionSpec = { ...FIRST_SHIFT, parTimeS: 60, parKWhPerTonne: 0.01, goalKg: 500 };
     const run = new MissionRun({ ...site, mission: strict });
-    run.assign('north');
+    run.assign('harvester-1', 'north');
     play(run, 2);
     expect(run.state.outcome).toMatchObject({ result: 'complete', stars: 1, timeStar: false, energyStar: false });
   });
