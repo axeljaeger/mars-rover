@@ -6,9 +6,14 @@
 <main>
 <p class="hud-label">Mission control</p>
 <h1>mars rover</h1>
-<button type="button" hudButton variant="go" size="large" (click)="create()">
-  <span class="material-symbols-outlined" aria-hidden="true">add</span>New map
-</button>
+<div class="actions">
+  <a hudButton variant="go" size="large" routerLink="/mission/first-shift">
+    <span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>Mission 1 · First shift
+  </a>
+  <button type="button" hudButton size="large" (click)="create()">
+    <span class="material-symbols-outlined" aria-hidden="true">add</span>New map
+  </button>
+</div>
 
 @if (staticObjectsList.error()) {
   <p class="load-error" role="alert">Could not load maps.</p>

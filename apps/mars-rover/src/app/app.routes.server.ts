@@ -10,6 +10,10 @@ export const serverRoutes: ServerRoute[] = [
     renderMode: RenderMode.Client,
   },
   {
+    path: 'mission/:missionId',
+    renderMode: RenderMode.Client,
+  },
+  {
     path: 'lab/crater',
     renderMode: RenderMode.Client,
   },

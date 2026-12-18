@@ -139,6 +139,10 @@ export class TerrainLab {
 
   protected describe(event: SimEvent): string {
     switch (event.type) {
+      case 'assigned':
+        return `Assigned to ${event.fieldId}`;
+      case 'noSweep':
+        return `No drivable lane in ${event.fieldId}`;
       case 'departed':
         return `Trip ${event.trip} – out (${this.kWh(event.plannedJ)} kWh planned)`;
       case 'sweepStarted':
