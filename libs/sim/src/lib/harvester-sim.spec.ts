@@ -1,4 +1,4 @@
-import { computeReturnField, createCostmap, generateCrater, nearestNode, type ReturnField } from '@mars-rover/terrain';
+import { computeReturnField, createCostmap, generateCrater, nearestNode, type OreDeposit, type ReturnField } from '@mars-rover/terrain';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { addBuildingObstacles, layoutBase } from './base-layout';
 import { HarvesterSim, type HarvestSite, type HarvesterSpec, type SimEvent } from './harvester-sim';
@@ -18,7 +18,7 @@ const ofType = <T extends SimEvent['type']>(sim: HarvesterSim, type: T) =>
   sim.events.filter((e): e is Extract<SimEvent, { type: T }> => e.type === type);
 
 describe('HarvesterSim on the crater', () => {
-  let site: HarvestSite;
+  let site: HarvestSite & { field: OreDeposit };
   let returnField: ReturnField;
   const sim = (spec: Partial<HarvesterSpec> = {}) => new HarvesterSim(site, spec, { returnField });
 
