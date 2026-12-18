@@ -33,14 +33,14 @@ importers:
         specifier: 22.3.1
         version: 22.3.1(7a517162e93170e3c31945ba896eb5cc)
       '@babylonjs/core':
-        specifier: ^9.39.0
-        version: 9.39.0
+        specifier: ^9.40.0
+        version: 9.40.0
       '@babylonjs/loaders':
         specifier: ^9.39.0
-        version: 9.39.0(@babylonjs/core@9.39.0)(babylonjs-gltf2interface@9.23.0)
+        version: 9.39.0(@babylonjs/core@9.40.0)(babylonjs-gltf2interface@9.23.0)
       '@babylonjs/materials':
         specifier: ^9.39.0
-        version: 9.39.0(@babylonjs/core@9.39.0)
+        version: 9.39.0(@babylonjs/core@9.40.0)
       '@gltf-transform/core':
         specifier: ^4.5.1
         version: 4.5.1
@@ -1158,8 +1158,8 @@ packages:
     resolution: {integrity: sha512-mhkINmhKZEvtLntIA9t/ZT1x+1ESsywcPqoJz8gYfJLyn7R4MPiJrXTWb0u6dC0l3ztVmZTUirvs6GpIRq1StQ==}
     engines: {node: ^22.18.0 || >=24.11.0}
 
-  '@babylonjs/core@9.39.0':
-    resolution: {integrity: sha512-tXII0dqWPRdBy2LuOrLhPWttFAkCz8rE0oiJuAOGb9gzX7UHqqbY7czJ71Jkmepgp2k66HwUSFvoUnUglmos4A==}
+  '@babylonjs/core@9.40.0':
+    resolution: {integrity: sha512-XWjjp31lrA7Oer6OmMdgoQ8Fs1Zwd9NJFhz8m4J/BX84oJ+gmzPaMQbjl2n5bQR0zwk11CFEyAleBonMw8GF3w==}
 
   '@babylonjs/loaders@9.39.0':
     resolution: {integrity: sha512-yHqR1mdy3ZFzfWGP8zHgemaeH/vGhItVHpAoM6i5lWTpNTIvG7d/h1HTv0kyT1a185htlv0oQVazTX75EWYoWg==}
@@ -9289,16 +9289,16 @@ snapshots:
       '@babel/helper-string-parser': 8.1.5
       '@babel/helper-validator-identifier': 8.1.5
 
-  '@babylonjs/core@9.39.0': {}
+  '@babylonjs/core@9.40.0': {}
 
-  '@babylonjs/loaders@9.39.0(@babylonjs/core@9.39.0)(babylonjs-gltf2interface@9.23.0)':
+  '@babylonjs/loaders@9.39.0(@babylonjs/core@9.40.0)(babylonjs-gltf2interface@9.23.0)':
     dependencies:
-      '@babylonjs/core': 9.39.0
+      '@babylonjs/core': 9.40.0
       babylonjs-gltf2interface: 9.23.0
 
-  '@babylonjs/materials@9.39.0(@babylonjs/core@9.39.0)':
+  '@babylonjs/materials@9.39.0(@babylonjs/core@9.40.0)':
     dependencies:
-      '@babylonjs/core': 9.39.0
+      '@babylonjs/core': 9.40.0
 
   '@borewit/text-codec@0.2.2': {}
 
