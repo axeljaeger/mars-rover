@@ -8,10 +8,11 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
 import { CreateIcoSphere } from '@babylonjs/core/Meshes/Builders/icoSphereBuilder';
+import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { CreateTube } from '@babylonjs/core/Meshes/Builders/tubeBuilder';
-import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import '@babylonjs/core/Culling/ray';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Building, HarvesterState } from '@mars-rover/sim';
@@ -20,14 +21,18 @@ import { heightAt, nodeToWorld, toCoord, type Costmap, type OreDeposit, type Wor
 import { createRenderLoop } from '../babylon/render-loop';
 import { rgb, sceneTheme } from '../babylon/theme';
 import { loadModel, placeOnGround, vehicleRotation } from './base-models';
-import { createTerrainMesh } from './terrain-mesh';
+import { createTerrainMesh, type TerrainShading } from './terrain-mesh';
 
 /** Route and markers float this far above the ground so they never z-fight with it. */
 const LIFT = 2;
 
+/** Seconds the explored-cells overlay takes to replay the search. */
+const SEARCH_REPLAY_S = 2.5;
+
 /**
- * Debug view of the terrain planner: slope-coloured height field, the planned
- * route, base and ore markers. Clicking the ground emits the clicked point.
+ * Terrain view shared by the crater lab and the missions: height field, the
+ * planned route, base and ore markers, the live harvester. Clicking the
+ * ground emits the clicked point.
  */
 @Directive({
   // eslint-disable-next-line @angular-eslint/directive-selector
@@ -48,6 +53,12 @@ export class TerrainLabCanvas implements OnDestroy {
   readonly harvester = input<HarvesterState | null>(null);
   /** Keep the camera on the harvester. */
   readonly follow = input(false);
+  /** `slope` paints the vehicle's slope classes (lab), `natural` plain ground (missions). */
+  readonly shading = input<TerrainShading>('slope');
+  /** Nodes A* expanded, in order; replayed as a growing heatmap. */
+  readonly explored = input<Int32Array | null>(null);
+  /** Where the camera starts looking, and from how far. */
+  readonly frame = input<{ readonly center: WorldPoint; readonly radius: number } | null>(null);
   readonly pointPicked = output<WorldPoint>();
 
   private readonly canvas: HTMLCanvasElement = inject(ElementRef).nativeElement;
@@ -61,6 +72,8 @@ export class TerrainLabCanvas implements OnDestroy {
     sweep: this.material('sweep', rgb(sceneTheme.node), 1, true),
     home: this.material('home', rgb(sceneTheme.selected), 1, true),
     trip: this.material('trip', rgb(sceneTheme.rover), 1, true),
+    // Lit: an unlit StandardMaterial shows only its emissive colour, which per-instance colours do not tint.
+    explored: this.material('explored', [1, 1, 1], 0.35),
   };
 
   private terrain: Mesh | null = null;
@@ -77,11 +90,13 @@ export class TerrainLabCanvas implements OnDestroy {
   private harvesterModel: Promise<TransformNode> | null = null;
   private tripMesh: Mesh | null = null;
   private tripKey = '';
+  private exploredMesh: Mesh | null = null;
+  private exploredShown = 0;
 
   private readonly drawTerrain = effect(() => {
     const costmap = this.costmap();
     this.terrain?.dispose();
-    this.terrain = createTerrainMesh(this.view.scene, costmap);
+    this.terrain = createTerrainMesh(this.view.scene, costmap, this.shading());
     this.terrain.material = this.materials.terrain;
   });
 
@@ -130,6 +145,57 @@ export class TerrainLabCanvas implements OnDestroy {
     }
     rock.thinInstanceSetBuffer('matrix', new Float32Array(matrices), 16);
     this.boulderMesh = rock;
+  });
+
+  /**
+   * One flat tile per expanded node, coloured from early (cool) to late (warm)
+   * and revealed in search order, so the viewer watches A* push towards the goal
+   * and flow round the ridge.
+   */
+  private readonly drawExplored = effect(() => {
+    const nodes = this.explored();
+    const { field } = this.costmap();
+    this.exploredMesh?.dispose();
+    this.exploredMesh = null;
+    if (!nodes?.length) return;
+    const size = field.grid.cellSize * 0.9;
+    const tile = CreatePlane('explored', { size, sideOrientation: Mesh.DOUBLESIDE }, this.view.scene);
+    tile.material = this.materials.explored;
+    tile.material.alpha = 0.6;
+    tile.isPickable = false;
+    const matrices = new Float32Array(nodes.length * 16);
+    const colors = new Float32Array(nodes.length * 4);
+    const flat = Quaternion.RotationYawPitchRoll(0, Math.PI / 2, 0);
+    nodes.forEach((n, k) => {
+      const { i, j } = toCoord(field.grid, n);
+      const { x, z } = nodeToWorld(field.grid, i, j);
+      Matrix.Compose(Vector3.One(), flat, new Vector3(x, field.heights[n] + 0.6, z)).copyToArray(matrices, k * 16);
+      const t = k / nodes.length;
+      colors.set([0.28 + 0.7 * t, 0.84 - 0.4 * t, 0.76 - 0.6 * t, 1], k * 4);
+    });
+    tile.thinInstanceSetBuffer('matrix', matrices, 16);
+    tile.thinInstanceSetBuffer('color', colors, 4);
+    tile.thinInstanceCount = 0;
+    this.exploredShown = 0;
+    this.exploredMesh = tile;
+  });
+
+  private replaySearch() {
+    const mesh = this.exploredMesh;
+    const total = this.explored()?.length ?? 0;
+    if (!mesh || this.exploredShown >= total) return;
+    const dt = this.view.engine.getDeltaTime() / 1000;
+    this.exploredShown = Math.min(total, this.exploredShown + Math.max(1, (total * dt) / SEARCH_REPLAY_S));
+    mesh.thinInstanceCount = Math.floor(this.exploredShown);
+  }
+
+  private readonly frameCamera = effect(() => {
+    const frame = this.frame();
+    if (!frame) return;
+    const { field } = this.costmap();
+    const camera = this.view.scene.activeCamera as ArcRotateCamera;
+    camera.target.set(frame.center.x, heightAt(field, frame.center), frame.center.z);
+    camera.radius = frame.radius;
   });
 
   private readonly drawGoal = effect(() => {
@@ -281,7 +347,10 @@ export class TerrainLabCanvas implements OnDestroy {
     camera.maxZ = 10000;
     camera.attachControl(this.canvas, true);
 
-    scene.onBeforeRenderObservable.add(() => this.followHarvester());
+    scene.onBeforeRenderObservable.add(() => {
+      this.followHarvester();
+      this.replaySearch();
+    });
 
     scene.onPointerObservable.add((info) => {
       if (info.type !== PointerEventTypes.POINTERTAP || info.event.button !== 0) return;

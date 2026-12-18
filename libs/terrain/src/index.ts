@@ -10,3 +10,4 @@ export * from './lib/erosion';
 export * from './lib/coverage';
 export * from './lib/mission';
 export * from './lib/return-field';
+export * from './lib/plain';
