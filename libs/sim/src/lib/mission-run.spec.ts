@@ -1,4 +1,4 @@
-import { planMission } from '@mars-rover/terrain';
+import { FIELD_EMPTY_KG, planMission } from '@mars-rover/terrain';
 import { describe, expect, it } from 'vitest';
 import { MissionRun } from './mission-run';
 import { createMissionSite, FIRST_SHIFT, findMission, type MissionSpec } from './missions';
@@ -49,7 +49,7 @@ describe('First shift', () => {
     expect(outcome!.deliveredKg).toBeGreaterThanOrEqual(FIRST_SHIFT.goalKg);
     expect(outcome!.timeS).toBeGreaterThan(FIRST_SHIFT.parTimeS);
     expect(outcome).toMatchObject({ stars: 2, timeStar: false, energyStar: true });
-    expect(fields.find((f) => f.id === 'north')!.remainingKg).toBeCloseTo(0, 6);
+    expect(fields.find((f) => f.id === 'north')!.remainingKg).toBeLessThanOrEqual(FIELD_EMPTY_KG);
     // Ore paid for, credits kept.
     expect(run.state.credits).toBeCloseTo(outcome!.deliveredKg * FIRST_SHIFT.creditsPerKg);
     // The clock stops with the goal.
@@ -143,6 +143,34 @@ describe('First shift', () => {
     for (let s = 0; s < 3 * 3600 && run.events.filter((e) => e.type === 'departed').length < 2; s += 5) run.advance(5);
     const trips = run.events.filter((e) => e.type === 'departed');
     expect(trips[trips.length - 1]).toMatchObject({ fieldId: 'east' });
+  });
+
+  it('drives a harvester to a picked point, where it waits', () => {
+    const run = new MissionRun(site);
+    run.assign('harvester-1', 'north');
+    for (let s = 0; s < 3600 && run.state.harvesters[0].phase !== 'sweeping'; s += 5) run.advance(5);
+    const target = { x: -60, z: 60 };
+    run.move('harvester-1', target);
+    play(run, 0.5);
+    const [h] = run.state.harvesters;
+    expect(h.phase).toBe('idle');
+    expect(h.fieldId).toBeNull();
+    expect(Math.hypot(h.position.x - target.x, h.position.z - target.z)).toBeLessThan(1);
+    expect(run.events.some((e) => e.type === 'moving')).toBe(true);
+  });
+
+  it('scrapes ore cell by cell: the field thins out where the harvester has been', () => {
+    const run = new MissionRun(site);
+    const before = run.state.oreKg;
+    run.assign('harvester-1', 'north');
+    for (let s = 0; s < 3600 && run.state.harvesters[0].deliveredKg === 0; s += 5) run.advance(5);
+    const after = run.state.oreKg;
+    const touched = after.filter((kg, k) => kg < before[k] - 1).length;
+    const rich = before.filter((kg) => kg > 0).length;
+    expect(touched).toBeGreaterThan(0);
+    expect(touched).toBeLessThan(rich);
+    const taken = before.reduce((a, b) => a + b, 0) - after.reduce((a, b) => a + b, 0);
+    expect(taken).toBeCloseTo(run.state.deliveredKg + run.state.harvesters[0].loadKg, 3);
   });
 
   it('awards stars only for the pars met', () => {
