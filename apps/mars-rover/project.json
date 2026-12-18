@@ -14,6 +14,7 @@
         "outputPath": "dist/apps/mars-rover",
         "browser": "apps/mars-rover/src/main.ts",
         "tsConfig": "apps/mars-rover/tsconfig.app.json",
+        "webWorkerTsConfig": "apps/mars-rover/tsconfig.worker.json",
         "inlineStyleLanguage": "scss",
         "assets": [
           {

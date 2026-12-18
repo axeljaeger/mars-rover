@@ -12,10 +12,11 @@ import { StaticObjectsTile } from '../static-objects-tile/StaticObjectsTile';
 import { injectStaticObjectsListResource } from '../static-objects/static-objects.resources';
 import { staticObjectsPreviewUrl } from '../static-objects/static-objects.urls';
 import { registerMapListTools } from './maps.webmcp';
+import { HudButton } from '@mars-rover/ui';
 
 @Component({
   selector: 'app-static-objects-list',
-  imports: [MarsBackground, StaticObjectsTile],
+  imports: [MarsBackground, StaticObjectsTile, HudButton],
   templateUrl: './StaticObjectsList.html',
   styleUrl: './StaticObjectsList.css',
 })

@@ -20,12 +20,6 @@ canvas {
   padding: 1rem 1.25rem;
   pointer-events: none;
 
-  header {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-  }
-
   h1 {
     margin: 0.5rem 0 0.75rem;
     font-family: var(--mr-font-display);
@@ -35,58 +29,9 @@ canvas {
   }
 }
 
-dl {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 0.3rem 1rem;
-  margin: 0;
-}
-
-dt {
-  align-self: center;
-}
-
-dd {
-  margin: 0;
-  font-family: var(--mr-font-mono);
-  font-size: 0.9rem;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  color: var(--mr-accent);
-}
-
-.status-indicator {
-  width: 0.55rem;
-  height: 0.55rem;
-  border-radius: 50%;
-  background: var(--mr-go);
-  box-shadow: 0 0 0.5rem var(--mr-go-glow);
-  animation: pulse 1.8s ease-in-out infinite;
-}
-
-@keyframes pulse {
-  70% {
-    box-shadow: 0 0 0 0.4rem transparent;
-  }
-}
-
-.badge {
+.status {
   margin: 0.9rem 0 0;
-  padding: 0.25rem 0.5rem;
-  border: 1px solid currentColor;
-  font-family: var(--mr-font-display);
-  font-size: 0.65rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  text-align: center;
-
-  &.en-route {
-    color: var(--mr-warn);
-  }
-
-  &.idle {
-    color: var(--mr-text-muted);
-  }
+  width: 100%;
 }
 
 .close-btn {

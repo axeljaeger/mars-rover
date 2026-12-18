@@ -105,3 +105,155 @@
     }
   }
 }
+
+/** Small status tag. Tones via modifier classes; `.live` adds a pulsing dot. */
+.hud-badge {
+  --_color: var(--mr-accent);
+  @include chamfer(0.25rem, var(--mr-border-width), var(--_color));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  box-sizing: border-box;
+  padding: 0.3rem 0.55rem;
+  background: color-mix(in srgb, var(--_color) 10%, transparent);
+  color: var(--_color);
+  font-family: var(--mr-font-display);
+  font-size: 0.6rem;
+  line-height: 1;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+
+  &.go {
+    --_color: var(--mr-go);
+  }
+
+  &.warn {
+    --_color: var(--mr-warn);
+  }
+
+  &.danger {
+    --_color: var(--mr-danger);
+  }
+
+  &.muted {
+    --_color: var(--mr-text-muted);
+  }
+
+  &.live::before {
+    content: '';
+    flex: none;
+    width: 0.45rem;
+    height: 0.45rem;
+    border-radius: 50%;
+    background: var(--_color);
+    box-shadow: 0 0 0.4rem var(--_color);
+    animation: hud-pulse 1.8s ease-in-out infinite;
+  }
+}
+
+@keyframes hud-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/** Label/value list for telemetry and planning results. Use on a <dl>. */
+.hud-readout {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  gap: 0.3rem 1rem;
+  margin: 0;
+
+  dt {
+    font-family: var(--mr-font-display);
+    font-size: 0.65rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--mr-text-muted);
+  }
+
+  dd {
+    margin: 0;
+    font-family: var(--mr-font-mono);
+    font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    color: var(--mr-accent);
+  }
+}
+
+/** Range slider: thin track, chamfered thumb. Use on <input type="range">. */
+.hud-range {
+  --_track: var(--mr-line-strong);
+  --_thumb: var(--mr-accent);
+  appearance: none;
+  width: 100%;
+  height: 1.25rem;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+
+  &::-webkit-slider-runnable-track {
+    height: 2px;
+    background: var(--_track);
+  }
+
+  &::-moz-range-track {
+    height: 2px;
+    background: var(--_track);
+  }
+
+  &::-webkit-slider-thumb {
+    appearance: none;
+    width: 0.7rem;
+    height: 1.1rem;
+    margin-top: calc(-0.55rem + 1px);
+    background: var(--_thumb);
+    border: 0;
+    clip-path: polygon(
+      0.25rem 0,
+      100% 0,
+      100% calc(100% - 0.25rem),
+      calc(100% - 0.25rem) 100%,
+      0 100%,
+      0 0.25rem
+    );
+    transition: background var(--mr-ease);
+  }
+
+  &::-moz-range-thumb {
+    width: 0.7rem;
+    height: 1.1rem;
+    background: var(--_thumb);
+    border: 0;
+    border-radius: 0;
+    clip-path: polygon(
+      0.25rem 0,
+      100% 0,
+      100% calc(100% - 0.25rem),
+      calc(100% - 0.25rem) 100%,
+      0 100%,
+      0 0.25rem
+    );
+    transition: background var(--mr-ease);
+  }
+
+  &:hover,
+  &:focus-visible {
+    --_thumb: var(--mr-text);
+  }
+
+  // The thumb shows focus; a box outline around the whole slider would be noisy.
+  &:focus-visible {
+    outline: none;
+    --_track: var(--mr-accent);
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+}
