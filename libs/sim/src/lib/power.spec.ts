@@ -47,4 +47,17 @@ describe('PowerGrid', () => {
     tick(grid, 3 * 3600); // fill it with the ship's surplus
     expect(tick(grid, 10, 8000 * 10)).toBeCloseTo((400 + 1500 + 5000) * 10);
   });
+
+  it('follows the sun: full at noon, a cosine towards sunset, nothing at night', () => {
+    const grid = new PowerGrid({ shipKW: 0.4, solarKW: 1.5, sun: { noonS: 0, halfDayS: 7200 } });
+    grid.addSolarField();
+    expect(grid.state).toMatchObject({ sun: 1, sunsetS: 7200 });
+    expect(grid.generationW).toBeCloseTo(1900);
+    tick(grid, 3600);
+    expect(grid.state.sun).toBeCloseTo(Math.SQRT1_2);
+    tick(grid, 3600);
+    expect(grid.state).toMatchObject({ sun: 0, sunsetS: null });
+    // The ship's own trickle goes on through the night.
+    expect(grid.generationW).toBeCloseTo(400);
+  });
 });

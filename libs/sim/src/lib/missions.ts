@@ -52,7 +52,13 @@ export interface MissionSpec {
   readonly startCredits: number;
   readonly buildOptions: readonly BuildOption[];
   /** More harvesters, flown in by the lander once the landing pad stands. */
-  readonly harvesterOrder: { readonly cost: number; readonly deliveryS: number; readonly max: number };
+  readonly harvesterOrder: {
+    readonly cost: number;
+    readonly deliveryS: number;
+    readonly max: number;
+    /** Charge a delivered harvester arrives with (share of its battery); default full. */
+    readonly batteryShare?: number;
+  };
   readonly power?: z.input<typeof PowerSpecSchema>;
   readonly harvester?: z.input<typeof HarvesterSpecSchema>;
 }
@@ -71,8 +77,9 @@ export const FIRST_SHIFT: MissionSpec = {
     'The ship is down and the refinery is running. Two ore fields are in reach: the east field lies behind the ' +
     'curved ridge, which is too steep to cross – the route planner has to find the way round. The north field is ' +
     'open ground. Tap the harvester, then tap a field to send it there. ' +
-    'The ship alone charges the harvester slowly: spend the credits the refinery pays on solar fields, a battery storage ' +
-    'and a landing pad – then order a second harvester.',
+    'It is noon; the sun sets at T+2:00. The ship alone charges the harvester slowly. Spend the credits the refinery ' +
+    'pays on solar fields while the sun is high, a battery storage to keep what they make, and a landing pad for a ' +
+    'second harvester – it arrives with an almost empty battery.',
   map: {
     seed: 11,
     // Coarse on purpose: 32 × 32 cells of 10 m. Short drives, little time warp, every cell readable.
@@ -92,13 +99,14 @@ export const FIRST_SHIFT: MissionSpec = {
       },
     ],
     ore: [
-      { id: 'east', x: 55, z: -25, tonnes: 5, radiusM: 25 },
-      { id: 'north', x: -30, z: 95, tonnes: 5, radiusM: 25 },
+      { id: 'east', x: 55, z: -25, tonnes: 6, radiusM: 25 },
+      { id: 'north', x: -30, z: 95, tonnes: 6, radiusM: 25 },
     ],
   },
   facing: { x: 55, z: -25 },
-  goalKg: 8000,
-  parTimeS: 1.5 * 3600,
+  goalKg: 10_000,
+  // Reached with two solar fields plus either the battery storage or a second harvester; solar alone takes 2:11.
+  parTimeS: 1.9 * 3600,
   parKWhPerTonne: 0.38,
   startBuildings: ['lander', 'refinery'],
   creditsPerKg: 1,
@@ -108,7 +116,11 @@ export const FIRST_SHIFT: MissionSpec = {
     { kind: 'battery', cost: 1500, buildS: 900, plots: ['battery'] },
     { kind: 'landingPad', cost: 1000, buildS: 600, plots: ['landing-pad'] },
   ],
-  harvesterOrder: { cost: 2000, deliveryS: 900, max: 2 },
+  // Flown in nearly flat: a second harvester needs energy too, it is no free battery.
+  harvesterOrder: { cost: 2000, deliveryS: 900, max: 2, batteryShare: 0.2 },
+  // Starts at local noon, sunset at T+2:00. Solar fields are strong while the sun is high; what the
+  // harvesters cannot take right away is lost unless a battery storage keeps it.
+  power: { solarKW: 1.5, sun: { noonS: 0, halfDayS: 2 * 3600 } },
   // The harvester takes up to 6 kW; what it gets depends on what the base can supply.
   harvester: { chargeKW: 6 },
 };

@@ -126,7 +126,7 @@ export class MissionRun {
     this.addHarvester();
   }
 
-  private addHarvester(): HarvesterSim {
+  private addHarvester(batteryShare = 1): HarvesterSim {
     const { costmap, layout, mission } = this.site;
     const harvester = new HarvesterSim({ costmap, dock: layout.dock, unload: layout.unload }, mission.harvester ?? {}, {
       id: `harvester-${this.harvesters.length + 1}`,
@@ -137,6 +137,7 @@ export class MissionRun {
       claims: this.claims,
       park: layout.parking[this.harvesters.length],
       startS: this.t,
+      batteryShare,
     });
     this.harvesters.push(harvester);
     return harvester;
@@ -245,7 +246,7 @@ export class MissionRun {
     this.finishConstructions(this.t);
     if (this.delivery && this.delivery.doneS <= this.t) {
       this.delivery = null;
-      const harvester = this.addHarvester();
+      const harvester = this.addHarvester(this.site.mission.harvesterOrder.batteryShare ?? 1);
       this.events.push({ t: this.t, type: 'harvesterArrived', harvesterId: harvester.id });
     }
     this.collectHarvesterEvents();

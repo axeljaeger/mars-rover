@@ -98,6 +98,26 @@ describe('First shift', () => {
     expect(direct).toEqual(expect.arrayContaining(['harvester-1', 'harvester-2']));
   });
 
+  it('rewards a battery storage: it keeps the midday surplus the solar fields would throw away', () => {
+    const finish = (orders: ('solar' | 'battery')[]) => {
+      const run = new MissionRun(site);
+      run.assign('harvester-1', 'north');
+      for (let s = 0; s < 6 * 3600 && !run.state.outcome; s += 5) {
+        run.advance(5);
+        if (run.state.harvesters[0].phase === 'idle') run.assign('harvester-1', 'east');
+        if (orders.length && run.build(orders[0])) orders.shift();
+      }
+      return run.state;
+    };
+    const solar = finish(['solar', 'solar']);
+    const stored = finish(['solar', 'solar', 'battery']);
+    expect(stored.outcome!.timeS).toBeLessThan(solar.outcome!.timeS - 0.2 * 3600);
+    expect(stored.power.curtailedJ).toBeLessThan(solar.power.curtailedJ);
+    // Two solar fields alone miss the par, with the storage they make it.
+    expect(solar.outcome!.timeStar).toBe(false);
+    expect(stored.outcome!.timeStar).toBe(true);
+  });
+
   it('flies in a harvester only with a landing pad, and parks it beside the pad', () => {
     const rich = new MissionRun({ ...site, mission: { ...FIRST_SHIFT, startCredits: 10_000 } });
     expect(rich.orderHarvester()).toBe(false);
@@ -110,6 +130,8 @@ describe('First shift', () => {
     rich.advance(FIRST_SHIFT.harvesterOrder.deliveryS + 5);
     const [, second] = rich.state.harvesters;
     expect(second).toMatchObject({ id: 'harvester-2', phase: 'idle', position: site.layout.parking[1] });
+    // It comes nearly flat: no free battery.
+    expect(second.batteryJ / second.capacityJ).toBeCloseTo(0.2);
     // The fleet is complete.
     expect(rich.state.harvesterOrder.possible).toBe(false);
   });

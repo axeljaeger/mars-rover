@@ -13,6 +13,7 @@
     [selectedHarvester]="selectedHarvesterId()"
     [follow]="follow()"
     [frame]="frame()"
+    [daylight]="play.state()?.power?.sun ?? 1"
     (pointPicked)="tap($event)"
     (pointCommanded)="order($event)"
     (selectedScreen)="cardAt.set($event)"
@@ -77,6 +78,10 @@
     <footer hudPanel class="bar bottom">
       <span class="credits"><span class="hud-label">Credits</span> {{ state.credits.toFixed(0) }}</span>
       <hud-meter class="stored" label="Stored" [value]="state.power.storedJ / state.power.storeCapacityJ" [text]="kWh(state.power.storedJ) + ' kWh'" />
+      <span class="readout sun" [title]="state.power.sunsetS !== null ? 'Sunset at ' + clock(state.power.sunsetS) : 'Night: only the ship generates'">
+        <span class="material-symbols-outlined" aria-hidden="true">{{ state.power.sun > 0 ? 'light_mode' : 'dark_mode' }}</span>
+        {{ state.power.sunsetS !== null ? 'Sunset ' + clock(state.power.sunsetS) : 'Night' }}
+      </span>
       <span class="readout"><span class="hud-label">Gen</span> {{ kW(state.power.generationW) }} kW</span>
       <span class="readout"><span class="hud-label">Charging</span> {{ kW(state.power.chargingW) }} kW</span>
       <div class="group" role="group" aria-label="Build">

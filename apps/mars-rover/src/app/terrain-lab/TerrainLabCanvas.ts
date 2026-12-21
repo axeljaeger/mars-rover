@@ -77,6 +77,8 @@ export class TerrainLabCanvas implements OnDestroy {
   /** Ore per node as cells (missions); drawn as tiles that pale as they are scraped. */
   readonly oreCells = input<{ readonly kg: Float32Array; readonly field: Int16Array } | null>(null);
   /** Where the camera starts looking, and from how far. */
+  /** How high the sun is (1 overhead, 0 night): dims the light. */
+  readonly daylight = input(1);
   readonly frame = input<{ readonly center: WorldPoint; readonly radius: number } | null>(null);
   readonly pointPicked = output<WorldPoint>();
   /** Right click (RTS-style order). */
@@ -327,6 +329,16 @@ export class TerrainLabCanvas implements OnDestroy {
     mesh.thinInstanceBufferUpdated('color');
   });
 
+  private sky: HemisphericLight | null = null;
+  private sun: DirectionalLight | null = null;
+
+  /** Afternoon into night: the sun fades, a little skylight stays so the map remains readable. */
+  private readonly dimLight = effect(() => {
+    const day = Math.max(0, Math.min(1, this.daylight()));
+    if (this.sun) this.sun.intensity = 1.1 * day;
+    if (this.sky) this.sky.intensity = 0.25 + 0.1 * day;
+  });
+
   private readonly frameCamera = effect(() => {
     const frame = this.frame();
     if (!frame) return;
@@ -511,9 +523,11 @@ export class TerrainLabCanvas implements OnDestroy {
 
     const sky = new HemisphericLight('sky', new Vector3(0, 1, 0), scene);
     sky.intensity = 0.35;
+    this.sky = sky;
     // Low sun: hillshading makes the crater wall readable.
     const sun = new DirectionalLight('sun', new Vector3(-0.6, -0.5, 0.4), scene);
     sun.intensity = 1.1;
+    this.sun = sun;
 
     const camera = new ArcRotateCamera('camera', -Math.PI / 2, 0.55, 1900, new Vector3(0, -100, 0), scene);
     camera.lowerRadiusLimit = 12;

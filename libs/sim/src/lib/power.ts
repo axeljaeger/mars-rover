@@ -15,7 +15,14 @@ export const PowerSpecSchema = z
     shipKW: z.number().min(0).default(0.4).describe("The ship's own generation (its panels and fuel cell trickle)"),
     shipStoreKWh: z.number().min(0).default(1).describe("The ship's own small battery"),
     shipStoreKW: z.number().positive().default(1.5).describe("Discharge limit of the ship's battery"),
-    solarKW: z.number().min(0).default(0.6).describe('Generation per solar field'),
+    solarKW: z.number().min(0).default(0.6).describe('Generation per solar field, sun overhead'),
+    sun: z
+      .object({
+        noonS: z.number().describe('Mission time of local noon (negative: the mission starts in the afternoon)'),
+        halfDayS: z.number().positive().describe('Noon to sunset'),
+      })
+      .optional()
+      .describe('Day and night for the solar fields; without it the sun stands still overhead'),
     storageKWh: z.number().min(0).default(4).describe('Capacity per battery storage'),
     storageKW: z.number().positive().default(5).describe('Charge and discharge limit per battery storage'),
   })
@@ -43,6 +50,10 @@ export interface PowerState {
   readonly storages: number;
   /** Energy thrown away because every store was full. */
   readonly curtailedJ: number;
+  /** How high the sun is: 1 overhead, 0 at night. */
+  readonly sun: number;
+  /** Mission time of the next sunset, if the sun is still up and there is a day cycle. */
+  readonly sunsetS: number | null;
 }
 
 const kWh = (value: number) => value * 3.6e6;
@@ -57,6 +68,7 @@ export class PowerGrid {
   private storeDrawJ = new Map<string, number>();
   private chargingW = 0;
   private curtailedJ = 0;
+  private t = 0;
 
   constructor(spec: z.input<typeof PowerSpecSchema> = {}) {
     this.spec = PowerSpecSchema.parse(spec);
@@ -66,7 +78,19 @@ export class PowerGrid {
   }
 
   get generationW(): number {
-    return (this.spec.shipKW + this.solarFields * this.spec.solarKW) * 1000;
+    return this.generationAt(this.t);
+  }
+
+  /** Solar output factor at mission time `t`: a cosine from noon to sunset, nothing at night. */
+  sunAt(t: number): number {
+    const { sun } = this.spec;
+    if (!sun) return 1;
+    const angle = ((t - sun.noonS) / sun.halfDayS) * (Math.PI / 2);
+    return Math.abs(angle) >= Math.PI / 2 ? 0 : Math.cos(angle);
+  }
+
+  private generationAt(t: number): number {
+    return (this.spec.shipKW + this.solarFields * this.spec.solarKW * this.sunAt(t)) * 1000;
   }
 
   get state(): PowerState {
@@ -78,6 +102,8 @@ export class PowerGrid {
       solarFields: this.solarFields,
       storages: this.stores.length - 1,
       curtailedJ: this.curtailedJ,
+      sun: this.sunAt(this.t),
+      sunsetS: this.spec.sun && this.sunAt(this.t) > 0 ? this.spec.sun.noonS + this.spec.sun.halfDayS : null,
     };
   }
 
@@ -93,7 +119,8 @@ export class PowerGrid {
   /** Starts a tick of `dtS` seconds: this much is generated during it. */
   begin(dtS: number): void {
     this.tickS = dtS;
-    this.budgetJ = this.generationW * dtS;
+    this.budgetJ = this.generationAt(this.t + dtS / 2) * dtS;
+    this.t += dtS;
     this.drawnJ = 0;
     this.storeDrawJ.clear();
   }
