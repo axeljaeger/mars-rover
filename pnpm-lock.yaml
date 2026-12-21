@@ -39,8 +39,8 @@ importers:
         specifier: ^9.39.0
         version: 9.39.0(@babylonjs/core@9.40.0)(babylonjs-gltf2interface@9.23.0)
       '@babylonjs/materials':
-        specifier: ^9.39.0
-        version: 9.39.0(@babylonjs/core@9.40.0)
+        specifier: ^9.40.0
+        version: 9.40.0(@babylonjs/core@9.40.0)
       '@gltf-transform/core':
         specifier: ^4.5.1
         version: 4.5.1
@@ -1167,8 +1167,8 @@ packages:
       '@babylonjs/core': ^9.0.0
       babylonjs-gltf2interface: ^9.0.0
 
-  '@babylonjs/materials@9.39.0':
-    resolution: {integrity: sha512-4vnkUq0TtbLs7e3LCwRAQ2xt2sEVVLoBLz5+Oo98g5hYHTteL8tipUTgrkBB5PqDXjL4cuFXkqaaT8P/nIoCrQ==}
+  '@babylonjs/materials@9.40.0':
+    resolution: {integrity: sha512-DP1EtrbTmtLK3yH3ipnWJkUh2Hc/8xPrsNxAcaR7NqgEqMR7bGmcRM9ORBLQ0EwVC/UbNi7K7q60oOjHM5+Gjw==}
     peerDependencies:
       '@babylonjs/core': ^9.0.0
 
@@ -9296,7 +9296,7 @@ snapshots:
       '@babylonjs/core': 9.40.0
       babylonjs-gltf2interface: 9.23.0
 
-  '@babylonjs/materials@9.39.0(@babylonjs/core@9.40.0)':
+  '@babylonjs/materials@9.40.0(@babylonjs/core@9.40.0)':
     dependencies:
       '@babylonjs/core': 9.40.0
 

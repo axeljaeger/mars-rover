@@ -34,7 +34,7 @@
     "@angular/ssr": "22.3.1",
     "@babylonjs/core": "^9.40.0",
     "@babylonjs/loaders": "^9.39.0",
-    "@babylonjs/materials": "^9.39.0",
+    "@babylonjs/materials": "^9.40.0",
     "@gltf-transform/core": "^4.5.1",
     "@gltf-transform/extensions": "^4.5.1",
     "@nestjs/common": "^12.6.3",
