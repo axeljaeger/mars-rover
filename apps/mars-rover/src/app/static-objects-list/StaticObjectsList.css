@@ -47,3 +47,10 @@ ul {
   padding: 0;
   list-style: none;
 }
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+}

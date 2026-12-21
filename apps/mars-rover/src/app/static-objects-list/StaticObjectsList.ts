@@ -1,5 +1,5 @@
 import { Component, inject } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import {
   staticObjectsControllerCreateStaticObjects,
   staticObjectsControllerDeleteStaticObjects,
@@ -16,7 +16,7 @@ import { HudButton } from '@mars-rover/ui';
 
 @Component({
   selector: 'app-static-objects-list',
-  imports: [MarsBackground, StaticObjectsTile, HudButton],
+  imports: [MarsBackground, StaticObjectsTile, HudButton, RouterLink],
   templateUrl: './StaticObjectsList.html',
   styleUrl: './StaticObjectsList.css',
 })

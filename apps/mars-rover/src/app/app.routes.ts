@@ -24,6 +24,10 @@ export const appRoutes: Route[] = [
       import('./static-objects-runtime/StaticObjectsRuntime').then((m) => m.StaticObjectsRuntime),
   },
   {
+    path: 'mission/:missionId',
+    loadComponent: () => import('./mission/MissionPage').then((m) => m.MissionPage),
+  },
+  {
     path: 'lab/crater',
     loadComponent: () => import('./terrain-lab/TerrainLab').then((m) => m.TerrainLab),
   },
