@@ -26,7 +26,8 @@ const play = (order: readonly string[], builds: ('battery' | 'landingPad' | 'har
   return run;
 };
 
-describe('Switchbacks', () => {
+// Whole missions with two harvesters planning with A*: several seconds each on a CI runner.
+describe('Switchbacks', { timeout: 30_000 }, () => {
   it('leads into the crater over switchbacks, within the pitch limit', () => {
     const down = path(layout.parking[0], field('crater'))!;
     const up = path(field('crater'), layout.unload.entry)!;
@@ -52,11 +53,11 @@ describe('Switchbacks', () => {
     expect(buildOptions.map((o) => o.kind)).toEqual(['battery', 'landingPad']);
   });
 
-  it('gives three stars for the cheap ore first, a storage and a second harvester', () => {
-    for (const builds of [['landingPad', 'harvester', 'battery'], ['battery', 'landingPad', 'harvester']] as const) {
-      const run = play(['plateau', 'crater'], [...builds]);
-      expect(run.state.outcome).toMatchObject({ result: 'complete', stars: 3 });
-    }
+  it.each([
+    { builds: ['landingPad', 'harvester', 'battery'] as const },
+    { builds: ['battery', 'landingPad', 'harvester'] as const },
+  ])('gives three stars for the cheap ore first, then $builds', ({ builds }) => {
+    expect(play(['plateau', 'crater'], [...builds]).state.outcome).toMatchObject({ result: 'complete', stars: 3 });
   });
 
   it('can be won without building, but not within the par time', () => {
