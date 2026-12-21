@@ -61,6 +61,12 @@ export interface MissionSpec {
   };
   readonly power?: z.input<typeof PowerSpecSchema>;
   readonly harvester?: z.input<typeof HarvesterSpecSchema>;
+  /**
+   * Simulated seconds per real second while playing. The physics stay real
+   * (metres, kWh, minutes of charging); the game just runs this much faster,
+   * so a mission takes a few minutes without a time-warp control.
+   */
+  readonly timeScale: number;
 }
 
 /**
@@ -122,6 +128,8 @@ export const FIRST_SHIFT: MissionSpec = {
   // what the ship's small battery can push (0.5 kW). A battery storage keeps the surplus while the
   // harvesters are out and pushes 5 kW: the harvester charges in minutes instead of most of an hour.
   power: { solarKW: 0.8, shipStoreKW: 0.5 },
+  // Par 2:12 h simulated = 2:56 at the table.
+  timeScale: 45,
   // The harvester takes up to 6 kW; what it gets depends on what the base can supply.
   harvester: { chargeKW: 6 },
 };
