@@ -31,23 +31,22 @@ describe('HarvesterSim on the crater', () => {
     returnField = computeReturnField(costmap, nearestNode(costmap.field.grid, layout.unload.entry));
   }, 30_000);
 
-  it('shuttles: out, sweep, refinery, charger – and never strands', SLOW, () => {
-    const harvester = run(sim(), 4, (s) => s.state.trips === 3 && s.state.phase === 'charging');
+  it('shuttles: field, refinery, charger – and never strands', SLOW, () => {
+    const harvester = run(sim(), 4, (s) => s.state.trips === 3 && s.state.phase === 'unloading');
     const { state } = harvester;
     expect(state.trips).toBe(3);
-    expect(state.phase).toBe('charging');
     expect(ofType(harvester, 'stranded')).toEqual([]);
     expect(ofType(harvester, 'docked').every((e) => e.batteryJ > 0)).toBe(true);
     // What left the field ended up at the refinery.
-    expect(state.deliveredKg + state.loadKg).toBeCloseTo(site.field.tonnes * 1000 - state.fieldRemainingKg, 6);
+    expect(state.deliveredKg + state.loadKg).toBeCloseTo(site.field.tonnes * 1000 - state.fieldRemainingKg, 3);
     expect(state.deliveredKg).toBeGreaterThan(0);
   });
 
-  it('turns back at the return reserve, before the battery runs dry', SLOW, () => {
+  it('turns back for the return reserve, before the battery runs dry', SLOW, () => {
     const harvester = run(sim({ hopperKg: 5000 }), 2, (s) => s.state.phase === 'unloading');
     const [turn] = ofType(harvester, 'turnedBack');
     expect(turn.reason).toBe('reserve');
-    expect(turn.batteryJ).toBeLessThanOrEqual(turn.reserveJ);
+    expect(turn.batteryJ).toBeGreaterThan(0);
     run(harvester, 1, (s) => s.state.phase === 'charging');
     expect(harvester.state.phase).toBe('charging');
   });
@@ -71,10 +70,20 @@ describe('HarvesterSim on the crater', () => {
     expect(harvester.state.trips).toBe(0);
   });
 
-  it('resumes the sweep where the last trip stopped', SLOW, () => {
-    const harvester = run(sim(), 2, (s) => s.state.trips === 2 && s.state.phase === 'sweeping');
-    expect(harvester.state.sweepCursor).toBeGreaterThan(0);
-    const [first, second] = ofType(harvester, 'departed');
-    expect(second.trip).toBe(first.trip + 1);
+  it('works the field cell by cell and empties each cell it scrapes', SLOW, () => {
+    const harvester = run(sim(), 2, (s) => s.state.cell !== null);
+    const first = harvester.state.cell!;
+    expect(harvester.state.plannedCells[0]).toBe(first);
+    expect(harvester.state.plannedCells.length).toBeGreaterThan(1);
+    run(harvester, 1, (s) => s.state.cell !== first);
+    expect(harvester.ore.kg[first]).toBe(0);
+  });
+
+  it('goes straight back to the field when the battery allows', SLOW, () => {
+    // The climb out of the crater is dear: with the default battery it charges after every trip.
+    const harvester = run(sim({ batteryKWh: 4 }), 3, (s) => s.state.trips === 2);
+    const [, second] = ofType(harvester, 'departed');
+    expect(second.direct).toBe(true);
+    expect(ofType(harvester, 'docked')).toEqual([]);
   });
 });

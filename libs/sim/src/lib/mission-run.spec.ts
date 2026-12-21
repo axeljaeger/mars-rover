@@ -50,6 +50,10 @@ describe('First shift', () => {
     expect(outcome!.timeS).toBeGreaterThan(FIRST_SHIFT.parTimeS);
     expect(outcome).toMatchObject({ stars: 2, timeStar: false, energyStar: true });
     expect(fields.find((f) => f.id === 'north')!.remainingKg).toBeLessThanOrEqual(FIELD_EMPTY_KG);
+    // The battery lasts several trips: most go straight back from the refinery.
+    const departed = run.events.filter((e) => e.type === 'departed');
+    expect(departed.filter((e) => e.direct).length).toBeGreaterThan(departed.length / 2);
+    expect(run.events.filter((e) => e.type === 'docked').length).toBeLessThan(departed.length / 2);
     // Ore paid for, credits kept.
     expect(run.state.credits).toBeCloseTo(outcome!.deliveredKg * FIRST_SHIFT.creditsPerKg);
     // The clock stops with the goal.
@@ -78,10 +82,9 @@ describe('First shift', () => {
     expect(harvesters).toHaveLength(2);
     expect(harvesters.every((h) => h.deliveredKg > 0)).toBe(true);
     expect(run.events.filter((e) => e.type === 'harvesterArrived')).toHaveLength(1);
-    // Both used the one charging bay: at some point one waited for the other.
-    expect(run.events.filter((e) => e.type === 'docked').map((e) => ('harvesterId' in e ? e.harvesterId : ''))).toEqual(
-      expect.arrayContaining(['harvester-1', 'harvester-2']),
-    );
+    // Both worked without charging after every trip.
+    const direct = run.events.filter((e) => e.type === 'departed' && e.direct).map((e) => ('harvesterId' in e ? e.harvesterId : ''));
+    expect(direct).toEqual(expect.arrayContaining(['harvester-1', 'harvester-2']));
   });
 
   it('flies in a harvester only with a landing pad, and parks it beside the pad', () => {
@@ -101,7 +104,9 @@ describe('First shift', () => {
   });
 
   it('lets only one harvester charge at a time', () => {
-    const rich = new MissionRun({ ...site, mission: { ...FIRST_SHIFT, startCredits: 10_000 } });
+    // Small batteries, so both have to charge often.
+    const harvester = { ...FIRST_SHIFT.harvester, batteryKWh: 0.6 };
+    const rich = new MissionRun({ ...site, mission: { ...FIRST_SHIFT, startCredits: 10_000, harvester } });
     rich.build('landingPad');
     rich.advance(605);
     rich.orderHarvester();

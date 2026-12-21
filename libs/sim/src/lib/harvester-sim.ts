@@ -6,18 +6,18 @@ import {
   heightAt,
   nearestNode,
   nodeToWorld,
-  planCoverage,
   toCoord,
   type Costmap,
-  type CoveragePlan,
   type OreDeposit,
   type ReturnField,
   type WorldPoint,
   addOreField,
+  cellHasOre,
   createOreCells,
   FIELD_EMPTY_KG,
+  harvestOrder,
   oreRemaining,
-  takeOre,
+  takeFromCell,
   type OreCells,
 } from '@mars-rover/terrain';
 import type { Dock, UnloadStation } from './base-layout';
@@ -35,8 +35,18 @@ export const HarvesterSpecSchema = z
     driveSpeedMps: z.number().positive().default(2.5),
     sweepSpeedMps: z.number().positive().default(1).describe('Speed while scraping'),
     hopperKg: z.number().positive().default(900).describe('Bin capacity'),
-    swathM: z.number().positive().default(4).describe('Width of the scraper blade (= meander lane spacing)'),
-    scrapeEfficiency: z.number().gt(0).max(1).default(0.9).describe('Share of the ore under the blade it actually picks up'),
+    swathM: z.number().positive().default(4).describe('Width of the scraper blade: lanes inside a cell are at most this far apart'),
+    digKJPerKg: z
+      .number()
+      .min(0)
+      .default(0.7)
+      .describe('Energy the blade and the elevating conveyor take per kg of ore picked up, on top of driving'),
+    directTripShare: z
+      .number()
+      .min(0)
+      .max(1)
+      .default(0.5)
+      .describe('After tipping, go straight back to the field if the battery still covers at least this share of a bin'),
     unloadS: z.number().min(0).default(40).describe('Time to tip the bin on the refinery deck'),
     reserveFactor: z
       .number()
@@ -69,20 +79,26 @@ export type HarvesterPhase =
 
 type DrivingPhase = 'outbound' | 'sweeping' | 'returning' | 'docking' | 'parking' | 'moving';
 
-/** Why a sweep ended. */
-export type TripEnd = 'hopperFull' | 'reserve' | 'layerDone' | 'depleted';
+/** Why a trip in the field ended. */
+export type TripEnd =
+  | 'hopperFull'
+  | 'reserve'
+  /** The cells with ore left are taken by other harvesters or cannot be reached. */
+  | 'noCells'
+  | 'depleted';
 
 /** What happened, as data: the UI words and translates it. */
 export type SimEvent = { readonly t: number } & (
   | { readonly type: 'assigned'; readonly fieldId: string }
   | { readonly type: 'moving'; readonly to: WorldPoint }
-  | { readonly type: 'departed'; readonly trip: number; readonly fieldId: string; readonly plannedJ: number }
+  /** `direct`: straight from the refinery, without charging in between. */
+  | { readonly type: 'departed'; readonly trip: number; readonly fieldId: string; readonly plannedJ: number; readonly cells: number; readonly direct: boolean }
   | { readonly type: 'sweepStarted' }
   | { readonly type: 'turnedBack'; readonly reason: TripEnd; readonly batteryJ: number; readonly reserveJ: number }
   | { readonly type: 'unloaded'; readonly kg: number }
   | { readonly type: 'docked'; readonly batteryJ: number }
   | { readonly type: 'outOfRange'; readonly neededJ: number }
-  /** The field has no drivable lane (or none reachable). */
+  /** No cell of the field with ore left can be reached (or all are taken). */
   | { readonly type: 'noSweep'; readonly fieldId: string }
   | { readonly type: 'depleted'; readonly fieldId: string }
   | { readonly type: 'stranded' }
@@ -127,10 +143,24 @@ export interface PowerSupply {
   draw(requestJ: number): number;
 }
 
-/** The field a harvester works and where its sweep stands. */
+/** The field a harvester works, and the order its cells are worked in. */
 interface Job {
   readonly field: OreDeposit;
-  readonly coverage: CoveragePlan | null;
+  readonly order: readonly number[];
+}
+
+/** Cells for the rest of a trip, as far as battery and bin allow. */
+interface TripPlan {
+  readonly legs: Leg[];
+  readonly cells: number[];
+  /** Ore the planned cells will put in the bin. */
+  readonly kg: number;
+  /** Driving energy the planned legs take. */
+  readonly energyJ: number;
+  /** Why the plan stops where it does. */
+  readonly reason: TripEnd;
+  /** With no cell planned for lack of energy: what the first cell would have needed. */
+  readonly neededJ: number;
 }
 
 /** A piece of the trip driven at one speed. */
@@ -142,10 +172,8 @@ interface Leg {
   readonly reverse?: boolean;
   /** Backs into the charging bay (the bay has been claimed). */
   readonly intoBay?: boolean;
-  /** Scraping ore along the way; `coverageStart` is the index of `points[0]` in the sweep. */
-  readonly coverageStart?: number;
-  /** The job the sweep belongs to; it may have been reassigned since. */
-  readonly job?: Job;
+  /** Scrapes this cell while driving its lanes, `kgPerM` per metre so the cell is empty at the end. */
+  readonly scrape?: { readonly node: number; readonly kgPerM: number };
 }
 
 /** A read-only snapshot for views. */
@@ -173,8 +201,10 @@ export interface HarvesterState {
   readonly trips: number;
   /** Rest of the current trip, for drawing. */
   readonly routeAhead: readonly WorldPoint[];
-  /** Index of the next sweep point; the next trip resumes there. */
-  readonly sweepCursor: number;
+  /** Ore cells (grid nodes) still to scrape on this trip, in order; the first may be under way. */
+  readonly plannedCells: readonly number[];
+  /** The cell it is scraping right now. */
+  readonly cell: number | null;
   readonly lastTripEnd: TripEnd | null;
 }
 
@@ -183,10 +213,15 @@ const EPS = 1e-6;
 /**
  * One harvester shuttling between its charger, an ore field and the refinery.
  *
- * The loop: charge to full → reverse out of the bay → drive to where the last
- * sweep stopped → sweep the meander until the bin is full, the layer is done
- * or the battery reaches the return reserve → drive to the refinery, tip →
- * back into the charging bay.
+ * The loop: charge to full → reverse out of the bay → work the field cell by
+ * cell, like a CNC raster (row by row from the corner nearest the refinery;
+ * each cell is scraped in a few lanes until it is empty) until the bin is
+ * full or the battery reaches the return reserve → drive to the refinery,
+ * tip → straight back to the field if the battery still covers a good part
+ * of a bin, else into the charging bay.
+ *
+ * A trip is planned ahead: the cells that fit the bin and the battery. Cells
+ * are claimed, so harvesters on the same field work different cells.
  *
  * The reserve is read from a {@link ReturnField}: one Dijkstra from the
  * refinery gives the energy home from every node, so the check at each step
@@ -219,9 +254,10 @@ export class HarvesterSim {
   private readonly power: PowerSupply | null;
   private trips = 0;
   private job: Job | null = null;
-  private readonly coverages = new Map<string, CoveragePlan | null>();
-  /** Where each field's sweep stopped; the next trip there resumes at that point. */
-  private readonly cursors: Map<string, number>;
+  /** Which harvester works which cell (grid node); shared by harvesters on the same ore. */
+  private readonly claims: Map<number, string>;
+  /** Cells no route reaches. */
+  private readonly unreachable = new Set<number>();
   private lastTripEnd: TripEnd | null = null;
   private unloadLeftS = 0;
   /** Energy from the refinery exit into the charging bay, empty. */
@@ -237,7 +273,7 @@ export class HarvesterSim {
    * @param options.ore shared ore stock; fields missing from it start full.
    * @param options.power where charging energy comes from; without one the charger always delivers `chargeKW`.
    * @param options.bay shared charging bay; several harvesters take turns in it.
-   * @param options.cursors shared sweep progress per field, so a second harvester carries on where the first got to.
+   * @param options.claims shared cell claims, so harvesters on one field work different cells.
    * @param options.park where it waits for orders. With one, it starts there (battery full) and parks
    *   whenever it runs out of work; without one it starts and waits in the charging bay.
    * @param options.startS simulation time it joins at (a harvester delivered mid-mission).
@@ -251,7 +287,7 @@ export class HarvesterSim {
       ore?: OreCells;
       power?: PowerSupply;
       bay?: ChargingBay;
-      cursors?: Map<string, number>;
+      claims?: Map<number, string>;
       park?: WorldPoint;
       startS?: number;
     } = {},
@@ -265,7 +301,7 @@ export class HarvesterSim {
     this.ore = options.ore ?? createOreCells(costmap.field.grid);
     this.power = options.power ?? null;
     this.bay = options.bay ?? new ChargingBay();
-    this.cursors = options.cursors ?? new Map();
+    this.claims = options.claims ?? new Map();
     this.park = options.park ?? null;
     this.position = this.park ?? dock.at;
     this.heading = Math.atan2(dock.at.z - dock.approach.z, dock.at.x - dock.approach.x);
@@ -277,11 +313,6 @@ export class HarvesterSim {
     else this.phase = 'idle';
   }
 
-  /** Sweep plan of the assigned field; `null` without a job or if nothing there is drivable. */
-  get coverage(): CoveragePlan | null {
-    return this.job?.coverage ?? null;
-  }
-
   /**
    * Sends the harvester to work `field`. A trip under way is finished first:
    * the new job starts with the next departure. A harvester waiting at the
@@ -289,17 +320,13 @@ export class HarvesterSim {
    */
   assign(field: OreDeposit): void {
     if (this.job?.field.id === field.id) return;
-    if (!this.coverages.has(field.id)) {
-      this.coverages.set(field.id, planCoverage(this.site.costmap, { center: field, radiusM: field.radiusM }, { swathM: this.spec.swathM }));
-    }
     if (!this.ore.fieldIds.includes(field.id)) addOreField(this.ore, field, { obstacles: this.site.costmap.obstacles });
-    this.job = { field, coverage: this.coverages.get(field.id) ?? null };
+    this.job = { field, order: harvestOrder(this.ore, field.id, this.site.unload.entry) };
     this.events.push({ t: this.t, type: 'assigned', fieldId: field.id });
     if (this.phase !== 'idle' && this.phase !== 'parking' && this.phase !== 'moving') return;
     if (this.inBay) this.phase = 'charging';
-    // Parked with a full battery: straight to work. Otherwise charge first.
-    else if (this.batteryJ >= this.capacityJ - EPS) this.depart();
-    else this.goToBay();
+    // Enough battery for a good part of a bin: straight to work. Otherwise charge first.
+    else if (!this.departIfWorthIt()) this.goToBay();
   }
 
   /**
@@ -311,6 +338,7 @@ export class HarvesterSim {
     if (this.phase === 'unloading' || this.phase === 'stranded') return false;
     const { dock } = this.site;
     this.job = null;
+    this.releaseClaims();
     const backOut = this.inBay;
     if (backOut) this.leaveBay();
     const from = backOut ? dock.approach : this.position;
@@ -349,8 +377,13 @@ export class HarvesterSim {
     return job ? oreRemaining(this.ore, job.field.id) : 0;
   }
 
-  private cursorOf(job: Job | null | undefined): number {
-    return job ? (this.cursors.get(job.field.id) ?? 0) : 0;
+  private claimedByOther(node: number): boolean {
+    const owner = this.claims.get(node);
+    return owner !== undefined && owner !== this.id;
+  }
+
+  private releaseClaims(): void {
+    for (const [node, owner] of this.claims) if (owner === this.id) this.claims.delete(node);
   }
 
   get state(): HarvesterState {
@@ -372,7 +405,8 @@ export class HarvesterSim {
       deliveredKg: this.deliveredKg,
       trips: this.trips,
       routeAhead: this.routeAhead(),
-      sweepCursor: this.cursorOf(this.job),
+      plannedCells: this.legs.flatMap((leg) => (leg.scrape ? [leg.scrape.node] : [])),
+      cell: this.phase === 'sweeping' ? (this.legs[0]?.scrape?.node ?? null) : null,
       lastTripEnd: this.lastTripEnd,
     };
   }
@@ -438,43 +472,152 @@ export class HarvesterSim {
     return dtS - used;
   }
 
+  /** Leaves the bay (or wherever it waits) for the field with what the battery holds. */
   private depart(): void {
-    const { dock } = this.site;
     const job = this.job;
     if (!job || this.remainingKg(job) <= FIELD_EMPTY_KG) return this.idle();
-    const coverage = job.coverage;
-    if (!coverage) {
-      this.events.push({ t: this.t, type: 'noSweep', fieldId: job.field.id });
+    const { prefix, from, prefixJ } = this.leaving();
+    const plan = this.planTrip(job, from, this.batteryJ - prefixJ, this.loadKg, 'outbound');
+    if (!plan.cells.length) {
+      if (plan.reason === 'reserve') this.events.push({ t: this.t, type: 'outOfRange', neededJ: plan.neededJ + prefixJ });
+      else if (plan.reason === 'noCells') this.events.push({ t: this.t, type: 'noSweep', fieldId: job.field.id });
       return this.idle();
     }
-    const cursor = this.cursorOf(job);
-    const entry = coverage.path[cursor];
-    const from = this.inBay ? dock.approach : this.position;
-    const outbound = [from, ...this.route(from, entry), entry];
-    const plannedJ = (this.inBay ? this.energyOf([dock.at, dock.approach], 0) : 0) + this.energyOf(outbound, 0);
-    const neededJ = plannedJ + this.reserveAt(entry, 0);
-    if (neededJ > this.capacityJ) {
-      this.events.push({ t: this.t, type: 'outOfRange', neededJ });
-      return this.idle();
-    }
-    const backOut = this.inBay;
-    if (backOut) this.leaveBay();
+    this.startTrip(plan, prefix, false);
+  }
+
+  /**
+   * Away from the charger (parked, or just tipped at the refinery): goes back
+   * to the field if the battery covers `directTripShare` of a bin, or what is
+   * left of the field if that is less.
+   * @returns false if it is better to charge first.
+   */
+  private departIfWorthIt(prefix: Leg[] = [], fromRefinery = false): boolean {
+    const job = this.job;
+    if (!job || this.remainingKg(job) <= FIELD_EMPTY_KG) return false;
+    const from = prefix.length ? prefix[prefix.length - 1].points[prefix[prefix.length - 1].points.length - 1] : this.position;
+    const prefixJ = prefix.reduce((sum, leg) => sum + this.energyOf(leg.points, this.loadKg), 0);
+    const plan = this.planTrip(job, from, this.batteryJ - prefixJ, this.loadKg, 'outbound');
+    const worth = Math.min(this.spec.hopperKg * this.spec.directTripShare, this.freeOreKg(job));
+    if (!plan.cells.length || plan.kg < worth - EPS) return false;
+    this.startTrip(plan, prefix, fromRefinery);
+    return true;
+  }
+
+  /** The way out of the bay, if it is in it. */
+  private leaving(): { prefix: Leg[]; from: WorldPoint; prefixJ: number } {
+    const { dock } = this.site;
+    if (!this.inBay) return { prefix: [], from: this.position, prefixJ: 0 };
+    return {
+      prefix: [{ phase: 'outbound', points: [dock.at, dock.approach], speedMps: this.spec.driveSpeedMps / 2, reverse: true }],
+      from: dock.approach,
+      prefixJ: this.energyOf([dock.at, dock.approach], this.loadKg),
+    };
+  }
+
+  private startTrip(plan: TripPlan, prefix: Leg[], direct: boolean): void {
+    const job = this.job;
+    if (!job) return;
+    if (this.inBay) this.leaveBay();
+    for (const node of plan.cells) this.claims.set(node, this.id);
     this.trips++;
-    this.events.push({ t: this.t, type: 'departed', trip: this.trips, fieldId: job.field.id, plannedJ });
-    const sweep = { phase: 'sweeping', speedMps: this.spec.sweepSpeedMps, job } as const;
-    const { path } = coverage;
-    this.setLegs([
-      ...(backOut ? [{ phase: 'outbound', points: [dock.at, dock.approach], speedMps: this.spec.driveSpeedMps / 2, reverse: true } as const] : []),
-      { phase: 'outbound', points: outbound, speedMps: this.spec.driveSpeedMps },
-      { ...sweep, points: path.slice(cursor), coverageStart: cursor },
-      // Swept to the end of the meander: the next layer starts at its beginning.
-      ...(cursor > 0
-        ? [
-            { ...sweep, points: [path[path.length - 1], ...this.route(path[path.length - 1], path[0]), path[0]] },
-            { ...sweep, points: path, coverageStart: 0 },
-          ]
-        : []),
-    ]);
+    this.events.push({ t: this.t, type: 'departed', trip: this.trips, fieldId: job.field.id, plannedJ: plan.energyJ, cells: plan.cells.length, direct });
+    this.setLegs([...prefix, ...plan.legs]);
+  }
+
+  /** Ore in cells nobody else has claimed and that can be reached. */
+  private freeOreKg(job: Job): number {
+    let kg = 0;
+    for (const node of job.order) if (cellHasOre(this.ore, node) && !this.claimedByOther(node) && !this.unreachable.has(node)) kg += this.ore.kg[node];
+    return kg;
+  }
+
+  /**
+   * Plans cells from `from` in the job's order while the bin has room and the
+   * battery covers the way there, the scraping and the way home from the
+   * last cell. `firstPhase` is the phase of the drive to the first cell.
+   */
+  private planTrip(job: Job, from: WorldPoint, batteryJ: number, loadKg: number, firstPhase: DrivingPhase): TripPlan {
+    const legs: Leg[] = [];
+    const cells: number[] = [];
+    let at = from;
+    let load = loadKg;
+    let spent = 0;
+    let neededJ = 0;
+    let blocked = false;
+    let reason: TripEnd | null = null;
+    for (const node of job.order) {
+      if (load >= this.spec.hopperKg - EPS) {
+        reason = 'hopperFull';
+        break;
+      }
+      if (!cellHasOre(this.ore, node)) continue;
+      if (this.claimedByOther(node) || this.unreachable.has(node)) {
+        blocked = true;
+        continue;
+      }
+      const lanes = this.lanes(node, at);
+      const approach = this.approach(at, node, lanes[0]);
+      if (!approach) {
+        this.unreachable.add(node);
+        blocked = true;
+        continue;
+      }
+      const kg = Math.min(this.ore.kg[node], this.spec.hopperKg - load);
+      const driveJ = this.energyOf(approach, load);
+      const scrapeJ = this.energyOf(lanes, load + kg / 2) + kg * this.spec.digKJPerKg * 1000;
+      const need = spent + driveJ + scrapeJ + this.reserveAt(lanes[lanes.length - 1], load + kg);
+      if (need > batteryJ) {
+        if (!cells.length) neededJ = need;
+        reason = 'reserve';
+        break;
+      }
+      legs.push(
+        { phase: cells.length ? 'sweeping' : firstPhase, points: approach, speedMps: this.spec.driveSpeedMps },
+        { phase: 'sweeping', points: lanes, speedMps: this.spec.sweepSpeedMps, scrape: { node, kgPerM: this.ore.kg[node] / pathLength(lanes) } },
+      );
+      cells.push(node);
+      spent += driveJ + scrapeJ;
+      load += kg;
+      at = lanes[lanes.length - 1];
+    }
+    reason ??= load >= this.spec.hopperKg - EPS ? 'hopperFull' : blocked ? 'noCells' : 'depleted';
+    return { legs, cells, kg: load - loadKg, energyJ: spent, reason, neededJ };
+  }
+
+  /**
+   * Lanes that scrape one cell: parallel strips at most a blade width apart,
+   * starting in the corner nearest `from`.
+   */
+  private lanes(node: number, from: WorldPoint): WorldPoint[] {
+    const { grid } = this.ore;
+    const { i, j } = toCoord(grid, node);
+    const c = nodeToWorld(grid, i, j);
+    const half = grid.cellSize / 2;
+    const n = Math.max(1, Math.ceil(grid.cellSize / this.spec.swathM));
+    const spacing = grid.cellSize / n;
+    const reach = n === 1 ? half / 2 : half - spacing / 2;
+    const sx = from.x < c.x ? -1 : 1;
+    const sz = from.z < c.z ? -1 : 1;
+    const points: WorldPoint[] = [];
+    for (let k = 0; k < n; k++) {
+      const z = c.z + sz * (-half + spacing * (k + 0.5)) * (n === 1 ? 0 : 1);
+      const dir = k % 2 === 0 ? sx : -sx;
+      points.push({ x: c.x + dir * reach, z }, { x: c.x - dir * reach, z });
+    }
+    return points;
+  }
+
+  /** The way from `from` to the first lane of `node`: straight to a neighbouring cell, else planned. `null` if there is none. */
+  private approach(from: WorldPoint, node: number, start: WorldPoint): WorldPoint[] | null {
+    const { costmap } = this.site;
+    const { grid } = costmap.field;
+    const a = toCoord(grid, nearestNode(grid, from));
+    const b = toCoord(grid, node);
+    if (Math.max(Math.abs(a.i - b.i), Math.abs(a.j - b.j)) <= 1) return [from, start];
+    const path = findPath(costmap, nearestNode(grid, from), node, { turnPenalty: this.spec.turnPenalty });
+    if (!path) return null;
+    return [from, ...path.nodes.map((n) => nodeToWorld(grid, toCoord(grid, n).i, toCoord(grid, n).j)), start];
   }
 
   /** Drives along the current leg for at most `dtS` seconds. */
@@ -513,16 +656,9 @@ export class HarvesterSim {
     this.t += step / leg.speedMps;
     if (step >= distance) this.segment++;
 
-    if (leg.coverageStart !== undefined && leg.job) {
-      const id = leg.job.field.id;
-      this.cursors.set(id, leg.coverageStart + this.segment);
-      this.loadKg += takeOre(this.ore, id, to, step, {
-        swathM: this.spec.swathM,
-        efficiency: this.spec.scrapeEfficiency,
-        maxKg: this.spec.hopperKg - this.loadKg,
-      });
-      if (this.remainingKg(leg.job) <= FIELD_EMPTY_KG) this.turnBack('depleted');
-      else if (this.loadKg >= this.spec.hopperKg - EPS) this.turnBack('hopperFull');
+    if (leg.scrape) {
+      this.pickUp(takeFromCell(this.ore, leg.scrape.node, Math.min(leg.scrape.kgPerM * step, this.spec.hopperKg - this.loadKg)));
+      if (!this.checkBin()) return dtS - step / leg.speedMps;
     }
     if ((this.phase === 'outbound' || this.phase === 'sweeping') && this.batteryJ < this.reserveAt(this.position, this.loadKg)) {
       this.turnBack('reserve');
@@ -530,12 +666,31 @@ export class HarvesterSim {
     return dtS - step / leg.speedMps;
   }
 
+  /** Ore into the bin; the elevator's energy comes out of the battery. */
+  private pickUp(kg: number): void {
+    const digJ = Math.min(this.batteryJ, kg * this.spec.digKJPerKg * 1000);
+    this.loadKg += kg;
+    this.batteryJ -= digJ;
+    this.energyUsedJ += digJ;
+  }
+
+  /** After scraping: turns back with a full bin or an exhausted field. @returns false if it turned back. */
+  private checkBin(): boolean {
+    if (this.loadKg >= this.spec.hopperKg - EPS) this.turnBack('hopperFull');
+    else if (this.job && this.remainingKg(this.job) <= FIELD_EMPTY_KG) this.turnBack('depleted');
+    else return true;
+    return false;
+  }
+
   private finishLeg(leg: Leg): void {
     this.legs.shift();
     this.segment = 0;
     if (leg.intoBay) this.inBay = true;
-    if (leg.coverageStart !== undefined && leg.job && leg.points.length + leg.coverageStart >= (leg.job.coverage?.path.length ?? 0)) {
-      this.cursors.set(leg.job.field.id, 0);
+    if (leg.scrape) {
+      // Whatever rounding left in the cell goes in too.
+      this.pickUp(takeFromCell(this.ore, leg.scrape.node, this.spec.hopperKg - this.loadKg));
+      this.claims.delete(leg.scrape.node);
+      if (!this.checkBin()) return;
     }
     const next = this.legs[0];
     if (!next) return this.arrive();
@@ -545,6 +700,7 @@ export class HarvesterSim {
 
   private turnBack(reason: TripEnd): void {
     const { unload } = this.site;
+    this.releaseClaims();
     this.lastTripEnd = reason;
     this.events.push({ t: this.t, type: 'turnedBack', reason, batteryJ: this.batteryJ, reserveJ: this.reserveAt(this.position, this.loadKg) });
     this.setLegs([
@@ -565,7 +721,12 @@ export class HarvesterSim {
     } else if (this.phase === 'parking' || this.phase === 'moving') {
       this.phase = 'idle';
     } else if (this.phase === 'outbound' || this.phase === 'sweeping') {
-      this.turnBack('layerDone');
+      // Planned cells done: more if bin and battery allow, else home.
+      const plan = this.job ? this.planTrip(this.job, this.position, this.batteryJ, this.loadKg, 'sweeping') : null;
+      if (plan?.cells.length) {
+        for (const node of plan.cells) this.claims.set(node, this.id);
+        this.setLegs(plan.legs);
+      } else this.turnBack(plan?.reason ?? 'noCells');
     }
   }
 
@@ -579,6 +740,8 @@ export class HarvesterSim {
       this.deliveredKg += this.loadKg;
       this.loadKg = 0;
       if (this.job && this.remainingKg(this.job) <= FIELD_EMPTY_KG) this.events.push({ t: this.t, type: 'depleted', fieldId: this.job.field.id });
+      // Battery still good for a decent load: back to the field without charging.
+      if (this.departIfWorthIt([{ phase: 'outbound', points: [unload.deck, unload.exit], speedMps: this.spec.driveSpeedMps / 2 }], true)) return dtS - used;
       this.setLegs([
         { phase: 'docking', points: [unload.deck, unload.exit], speedMps: this.spec.driveSpeedMps / 2 },
         // At the approach it backs into the bay, or queues if another harvester is charging.
@@ -590,6 +753,7 @@ export class HarvesterSim {
 
   /** Out of work: wait for orders – at the parking spot if there is one, so the bay stays free. */
   private idle(): void {
+    this.releaseClaims();
     this.legs = [];
     this.phase = 'idle';
     if (!this.park || !this.inBay) return;
@@ -637,4 +801,10 @@ export class HarvesterSim {
     if (!first) return [];
     return [this.position, ...first.points.slice(this.segment + 1), ...rest.flatMap((leg) => leg.points.slice(1))];
   }
+}
+
+function pathLength(points: readonly WorldPoint[]): number {
+  let total = 0;
+  for (let k = 1; k < points.length; k++) total += Math.hypot(points[k].x - points[k - 1].x, points[k].z - points[k - 1].z);
+  return total;
 }

@@ -146,14 +146,14 @@ export class TerrainLab {
       case 'moving':
         return 'Driving to a picked point';
       case 'departed':
-        return `Trip ${event.trip} – out (${this.kWh(event.plannedJ)} kWh planned)`;
+        return `Trip ${event.trip} – ${event.cells} cells${event.direct ? ', straight from the refinery' : ''} (${this.kWh(event.plannedJ)} kWh planned)`;
       case 'sweepStarted':
-        return 'Sweep started';
+        return 'Scraping';
       case 'turnedBack':
         return {
           reserve: `Return reserve reached (${this.kWh(event.reserveJ)} kWh) – turning back`,
           hopperFull: 'Bin full – turning back',
-          layerDone: 'Layer swept – turning back',
+          noCells: 'No free cell left – turning back',
           depleted: 'Field exhausted – turning back',
         }[event.reason];
       case 'unloaded':

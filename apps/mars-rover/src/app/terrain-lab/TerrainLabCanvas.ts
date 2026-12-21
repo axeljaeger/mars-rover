@@ -8,6 +8,9 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
 import { CreateIcoSphere } from '@babylonjs/core/Meshes/Builders/icoSphereBuilder';
+import { CreateLineSystem } from '@babylonjs/core/Meshes/Builders/linesBuilder';
+import { Color4 } from '@babylonjs/core/Maths/math.color';
+import type { LinesMesh } from '@babylonjs/core/Meshes/linesMesh';
 import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
@@ -26,6 +29,8 @@ import { createTerrainMesh, type TerrainShading } from './terrain-mesh';
 
 /** Route and markers float this far above the ground so they never z-fight with it. */
 const LIFT = 2;
+/** Height of the ore column over the richest cell. */
+const COLUMN_MAX_M = 14;
 
 /** Seconds the explored-cells overlay takes to replay the search. */
 const SEARCH_REPLAY_S = 2.5;
@@ -119,6 +124,7 @@ export class TerrainLabCanvas implements OnDestroy {
   private exploredShown = 0;
   private exploredAgeS = 0;
   private oreMesh: Mesh | null = null;
+  private readonly selectedState = computed(() => this.harvesters().find((h) => h.id === this.selectedHarvester()) ?? null);
   /** Ore nodes in instance order, and each one's starting amount (for the colour scale). */
   private oreNodes: number[] = [];
   private oreMaxKg = 1;
@@ -259,6 +265,53 @@ export class TerrainLabCanvas implements OnDestroy {
   });
   private oreKey = '';
   private oreColors = new Float32Array(0);
+  private columnMesh: LinesMesh | null = null;
+
+  /**
+   * Wireframe columns over the ore cells: height = ore left, so the stock
+   * reads like a bar chart on the map. The selected harvester's cells for
+   * this trip light up in the accent colour, the one it scrapes in white –
+   * the plan is visible before it is driven.
+   */
+  private readonly drawColumns = effect(() => {
+    const cells = this.oreCells();
+    const state = this.selectedState();
+    const { field } = this.costmap();
+    this.columnMesh?.dispose();
+    this.columnMesh = null;
+    if (!cells || !this.oreNodes.length) return;
+    const planned = new Set(state?.plannedCells ?? []);
+    const current = state?.cell ?? null;
+    const half = field.grid.cellSize * 0.32;
+    const lines: Vector3[][] = [];
+    const colors: Color4[][] = [];
+    const rest = new Color4(...rgb(sceneTheme.node), 1);
+    const next = new Color4(...rgb(sceneTheme.edge), 1);
+    const now = new Color4(1, 1, 1, 1);
+    for (const n of this.oreNodes) {
+      const kg = cells.kg[n];
+      if (kg < 0.5) continue;
+      const { i, j } = toCoord(field.grid, n);
+      const { x, z } = nodeToWorld(field.grid, i, j);
+      const y0 = field.heights[n] + 0.3;
+      const y1 = y0 + COLUMN_MAX_M * (kg / this.oreMaxKg);
+      const color = n === current ? now : planned.has(n) ? next : rest;
+      const corners = [
+        [x - half, z - half],
+        [x + half, z - half],
+        [x + half, z + half],
+        [x - half, z + half],
+      ];
+      const ring = (y: number) => [...corners, corners[0]].map(([cx, cz]) => new Vector3(cx, y, cz));
+      lines.push(ring(y0), ring(y1));
+      for (const [cx, cz] of corners) lines.push([new Vector3(cx, y0, cz), new Vector3(cx, y1, cz)]);
+      for (let k = 0; k < 6; k++) colors.push(lines[lines.length - 6 + k].map(() => color));
+    }
+    if (!lines.length) return;
+    const mesh = CreateLineSystem('ore-columns', { lines, colors }, this.view.scene);
+    mesh.isPickable = false;
+    this.columnMesh = mesh;
+  });
 
   private readonly colourOre = effect(() => {
     // Declared after `layOre`, so it runs after a new layout.
@@ -337,7 +390,6 @@ export class TerrainLabCanvas implements OnDestroy {
     }
   });
 
-  private readonly selectedState = computed(() => this.harvesters().find((h) => h.id === this.selectedHarvester()) ?? null);
 
   /** Remaining route of the selected harvester's trip; redrawn only when the plan changes, not on every snapshot. */
   private readonly drawTrip = effect(() => {

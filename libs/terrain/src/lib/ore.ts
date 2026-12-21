@@ -54,33 +54,59 @@ export function addOreField(cells: OreCells, deposit: OreDeposit, options: { see
   cells.totals.push(weights.length ? deposit.tonnes * 1000 : 0);
 }
 
-/** Below this a cell is scraped clean in one pass. */
-const CLEAN_KG = 5;
+/** Below this a cell counts as scraped clean. */
+export const CLEAN_KG = 5;
 
 /**
- * Scrapes ore of `fieldId` from the cell under `p` while driving `metres`
- * through it with a blade `swathM` wide: that strip's share of the cell, at
- * `efficiency`, never more than `maxKg`. Rich cells fill the bin faster.
+ * Takes up to `maxKg` from one cell. A rest below {@link CLEAN_KG} is dust
+ * the blade leaves behind: it is written off, so a scraped cell ends empty.
  * @returns the kilograms taken.
  */
-export function takeOre(
-  cells: OreCells,
-  fieldId: string,
-  p: WorldPoint,
-  metres: number,
-  { swathM, efficiency, maxKg }: { swathM: number; efficiency: number; maxKg: number },
-): number {
-  const node = oreNodeAt(cells, p);
-  const index = cells.fieldIds.indexOf(fieldId);
-  if (node < 0 || index < 0 || cells.field[node] !== index || maxKg <= 0) return 0;
+export function takeFromCell(cells: OreCells, node: number, maxKg: number): number {
+  const index = cells.field[node];
+  if (index < 0 || maxKg <= 0) return 0;
   const left = cells.kg[node];
-  const share = Math.min(1, (metres * swathM * efficiency) / (cells.grid.cellSize * cells.grid.cellSize));
-  let kg = left * share;
-  if (left - kg < CLEAN_KG) kg = left;
-  kg = Math.min(kg, maxKg);
-  cells.kg[node] = left - kg;
-  cells.totals[index] = Math.max(0, cells.totals[index] - kg);
+  const kg = Math.min(left, maxKg);
+  const dust = left - kg < CLEAN_KG ? left - kg : 0;
+  cells.kg[node] = left - kg - dust;
+  cells.totals[index] = Math.max(0, cells.totals[index] - kg - dust);
   return kg;
+}
+
+/** True while a cell still has ore worth a visit. */
+export const cellHasOre = (cells: OreCells, node: number) => cells.field[node] >= 0 && cells.kg[node] >= CLEAN_KG;
+
+/**
+ * The order a field's cells are worked in, like a CNC raster: row by row,
+ * starting at the corner nearest `from` (usually the refinery), each row
+ * driven the other way round than the last. Empty cells stay in the list;
+ * skip them with {@link cellHasOre}.
+ */
+export function harvestOrder(cells: OreCells, fieldId: string, from: WorldPoint): number[] {
+  const index = cells.fieldIds.indexOf(fieldId);
+  if (index < 0) return [];
+  const { grid } = cells;
+  const rows = new Map<number, number[]>();
+  for (let k = 0; k < cells.field.length; k++) {
+    if (cells.field[k] !== index) continue;
+    const { j } = toCoord(grid, k);
+    const row = rows.get(j) ?? [];
+    row.push(k);
+    rows.set(j, row);
+  }
+  const at = worldToGrid(grid, from);
+  const js = [...rows.keys()].sort((a, b) => a - b);
+  if (js.length && Math.abs(js[js.length - 1] - at.j) < Math.abs(js[0] - at.j)) js.reverse();
+  const firstRow = rows.get(js[0]) ?? [];
+  const firstI = firstRow.map((k) => toCoord(grid, k).i);
+  let ascending = Math.abs(Math.min(...firstI) - at.i) <= Math.abs(Math.max(...firstI) - at.i);
+  const order: number[] = [];
+  for (const j of js) {
+    const row = (rows.get(j) ?? []).sort((a, b) => (ascending ? a - b : b - a));
+    order.push(...row);
+    ascending = !ascending;
+  }
+  return order;
 }
 
 /** Node holding the ore at `p`, or -1. */
