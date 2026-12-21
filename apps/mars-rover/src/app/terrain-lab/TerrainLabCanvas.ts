@@ -29,6 +29,9 @@ const LIFT = 2;
 
 /** Seconds the explored-cells overlay takes to replay the search. */
 const SEARCH_REPLAY_S = 2.5;
+/** With `exploredFades`: how long the finished search stays, then how long it takes to fade out. */
+const SEARCH_HOLD_S = 2.5;
+const SEARCH_FADE_S = 1;
 
 /**
  * Terrain view shared by the crater lab and the missions: height field, the
@@ -64,11 +67,18 @@ export class TerrainLabCanvas implements OnDestroy {
   readonly shading = input<TerrainShading>('slope');
   /** Nodes A* expanded, in order; replayed as a growing heatmap. */
   readonly explored = input<Int32Array | null>(null);
+  /** Fade the search out a few seconds after the replay (missions); otherwise it stays (lab). */
+  readonly exploredFades = input(false);
+  /** Ore per node as cells (missions); drawn as tiles that pale as they are scraped. */
+  readonly oreCells = input<{ readonly kg: Float32Array; readonly field: Int16Array } | null>(null);
   /** Where the camera starts looking, and from how far. */
   readonly frame = input<{ readonly center: WorldPoint; readonly radius: number } | null>(null);
   readonly pointPicked = output<WorldPoint>();
   /** Right click (RTS-style order). */
   readonly pointCommanded = output<WorldPoint>();
+  /** Where the selected harvester is on screen (CSS pixels in the canvas), for a label above it; null when off. */
+  readonly selectedScreen = output<{ x: number; y: number } | null>();
+  private lastScreen: { x: number; y: number } | null = null;
 
   private readonly canvas: HTMLCanvasElement = inject(ElementRef).nativeElement;
   private readonly view = createRenderLoop(this.canvas);
@@ -82,6 +92,7 @@ export class TerrainLabCanvas implements OnDestroy {
     home: this.material('home', rgb(sceneTheme.selected), 1, true),
     trip: this.material('trip', rgb(sceneTheme.rover), 1, true),
     // Lit: an unlit StandardMaterial shows only its emissive colour, which per-instance colours do not tint.
+    oreCell: this.oreMaterial(),
     swept: this.material('swept', rgb(sceneTheme.node, 0.45), 0.3, true),
     ring: this.material('ring', rgb(sceneTheme.edge), 1, true),
     explored: this.material('explored', [1, 1, 1], 0.35),
@@ -106,6 +117,11 @@ export class TerrainLabCanvas implements OnDestroy {
   private tripKey = '';
   private exploredMesh: Mesh | null = null;
   private exploredShown = 0;
+  private exploredAgeS = 0;
+  private oreMesh: Mesh | null = null;
+  /** Ore nodes in instance order, and each one's starting amount (for the colour scale). */
+  private oreNodes: number[] = [];
+  private oreMaxKg = 1;
 
   private readonly drawTerrain = effect(() => {
     const costmap = this.costmap();
@@ -191,17 +207,72 @@ export class TerrainLabCanvas implements OnDestroy {
     tile.thinInstanceSetBuffer('color', colors, 4);
     tile.thinInstanceCount = 0;
     this.exploredShown = 0;
+    this.exploredAgeS = 0;
     this.exploredMesh = tile;
   });
 
   private replaySearch() {
     const mesh = this.exploredMesh;
     const total = this.explored()?.length ?? 0;
-    if (!mesh || this.exploredShown >= total) return;
+    if (!mesh) return;
     const dt = this.view.engine.getDeltaTime() / 1000;
-    this.exploredShown = Math.min(total, this.exploredShown + Math.max(1, (total * dt) / SEARCH_REPLAY_S));
-    mesh.thinInstanceCount = Math.floor(this.exploredShown);
+    this.exploredAgeS += dt;
+    if (this.exploredShown < total) {
+      this.exploredShown = Math.min(total, this.exploredShown + Math.max(1, (total * dt) / SEARCH_REPLAY_S));
+      mesh.thinInstanceCount = Math.floor(this.exploredShown);
+      return;
+    }
+    if (!this.exploredFades()) return;
+    const fade = (this.exploredAgeS - SEARCH_REPLAY_S - SEARCH_HOLD_S) / SEARCH_FADE_S;
+    mesh.visibility = Math.max(0, Math.min(1, 1 - fade));
+    if (fade >= 1) mesh.setEnabled(false);
   }
+
+  /** Ore tiles: laid out when the field set changes, recoloured on every snapshot. */
+  private readonly layOre = effect(() => {
+    const field = this.costmap().field;
+    const cells = this.oreCells();
+    const key = cells ? Array.from(cells.field).join() : '';
+    if (this.oreMesh && key === this.oreKey) return;
+    this.oreKey = key;
+    this.oreMesh?.dispose();
+    this.oreMesh = null;
+    this.oreNodes = [];
+    if (!cells) return;
+    for (let n = 0; n < cells.field.length; n++) if (cells.field[n] >= 0) this.oreNodes.push(n);
+    this.oreMaxKg = Math.max(1, ...this.oreNodes.map((n) => cells.kg[n]));
+    const tile = CreatePlane('ore', { size: field.grid.cellSize * 0.94, sideOrientation: Mesh.DOUBLESIDE }, this.view.scene);
+    tile.material = this.materials.oreCell;
+    tile.hasVertexAlpha = true;
+    tile.isPickable = false;
+    const flat = Quaternion.RotationYawPitchRoll(0, Math.PI / 2, 0);
+    const matrices = new Float32Array(this.oreNodes.length * 16);
+    this.oreNodes.forEach((n, k) => {
+      const { i, j } = toCoord(field.grid, n);
+      const { x, z } = nodeToWorld(field.grid, i, j);
+      Matrix.Compose(Vector3.One(), flat, new Vector3(x, field.heights[n] + 0.25, z)).copyToArray(matrices, k * 16);
+    });
+    tile.thinInstanceSetBuffer('matrix', matrices, 16);
+    this.oreColors = new Float32Array(this.oreNodes.length * 4);
+    tile.thinInstanceSetBuffer('color', this.oreColors, 4, false);
+    this.oreMesh = tile;
+  });
+  private oreKey = '';
+  private oreColors = new Float32Array(0);
+
+  private readonly colourOre = effect(() => {
+    // Declared after `layOre`, so it runs after a new layout.
+    const cells = this.oreCells();
+    const mesh = this.oreMesh;
+    if (!cells || !mesh) return;
+    const colors = this.oreColors;
+    this.oreNodes.forEach((n, k) => {
+      // Rich ore is a deep rust-gold; scraped cells pale towards the ground colour; empty ones vanish.
+      const t = Math.sqrt(cells.kg[n] / this.oreMaxKg);
+      colors.set(cells.kg[n] > 0.5 ? [0.55 + 0.4 * t, 0.36 + 0.24 * t, 0.16 + 0.04 * t, 1] : [0, 0, 0, 0], k * 4);
+    });
+    mesh.thinInstanceBufferUpdated('color');
+  });
 
   private readonly frameCamera = effect(() => {
     const frame = this.frame();
@@ -321,6 +392,7 @@ export class TerrainLabCanvas implements OnDestroy {
     const node = selected ? this.harvesterNodes.get(selected) : undefined;
     this.selectionRing ??= this.createRing();
     this.selectionRing.setEnabled(!!node && node.isEnabled());
+    this.emitScreen(node && node.isEnabled() ? node.position : null);
     if (!node) return;
     this.selectionRing.position.set(node.position.x, node.position.y + 0.3, node.position.z);
     if (this.follow()) {
@@ -328,6 +400,24 @@ export class TerrainLabCanvas implements OnDestroy {
       // In place: assigning `target` would keep the camera where it is and only turn it.
       camera.target.copyFrom(Vector3.Lerp(camera.target, node.position, k));
     }
+  }
+
+  private emitScreen(at: Vector3 | null) {
+    let screen: { x: number; y: number } | null = null;
+    if (at) {
+      const { engine, scene } = this.view;
+      const camera = scene.activeCamera;
+      if (camera) {
+        const viewport = camera.viewport.toGlobal(engine.getRenderWidth(), engine.getRenderHeight());
+        const p = Vector3.Project(at.add(new Vector3(0, 4, 0)), Matrix.Identity(), scene.getTransformMatrix(), viewport);
+        const scale = this.canvas.clientWidth / engine.getRenderWidth();
+        if (p.z > 0 && p.z < 1) screen = { x: Math.round(p.x * scale), y: Math.round(p.y * scale) };
+      }
+    }
+    const last = this.lastScreen;
+    if (screen === last || (screen && last && screen.x === last.x && screen.y === last.y)) return;
+    this.lastScreen = screen;
+    this.selectedScreen.emit(screen);
   }
 
   private createRing(): Mesh {
@@ -398,6 +488,13 @@ export class TerrainLabCanvas implements OnDestroy {
     });
     // Right click gives orders; the browser menu would get in the way.
     this.canvas.addEventListener('contextmenu', (event) => event.preventDefault());
+  }
+
+  /** Lit, so the tiles follow the hillshading; per-instance alpha hides empty cells. */
+  private oreMaterial() {
+    const material = this.material('ore-cells', [1, 1, 1], 0.15);
+    material.alpha = 0.85;
+    return material;
   }
 
   private material(name: string, color: readonly [number, number, number], emissive: number, unlit = false) {

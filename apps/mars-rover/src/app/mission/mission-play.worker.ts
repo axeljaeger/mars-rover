@@ -38,6 +38,10 @@ addEventListener('message', ({ data }: MessageEvent<ToMissionWorker>) => {
         run?.assign(data.harvesterId, data.fieldId);
         publish();
         break;
+      case 'move':
+        run?.move(data.harvesterId, data.to);
+        publish();
+        break;
       case 'orderHarvester':
         run?.orderHarvester();
         publish();
