@@ -6,16 +6,19 @@
     [ore]="site.ore"
     [goal]="selected()"
     [route]="previewShown()?.plan?.outbound?.nodes ?? null"
-    [sweep]="previewShown()?.plan?.coverage?.path ?? null"
+    [sweep]="previewShown()?.plan?.coverage?.path ?? harvesterSweep()?.path ?? null"
+    [sweepDone]="previewShown() ? 0 : (harvesterSweep()?.done ?? 0)"
     [homeRoute]="previewShown()?.plan?.inbound?.nodes ?? null"
     [explored]="showSearch() ? (previewShown()?.plan?.outbound?.expandedNodes ?? null) : null"
     [buildings]="baseView().buildings"
     [ghosts]="baseView().ghosts"
     [boulders]="site.terrain.obstacles"
-    [harvester]="play.state()?.harvester ?? null"
+    [harvesters]="play.state()?.harvesters ?? []"
+    [selectedHarvester]="selectedHarvesterId()"
     [follow]="follow()"
     [frame]="frame()"
     (pointPicked)="pick($event)"
+    (pointCommanded)="command($event)"
   ></canvas>
 
   <section hudPanel class="panel" aria-label="Mission">
@@ -84,9 +87,9 @@
       <button type="button" hudButton variant="go" size="large" (click)="start()">Start mission</button>
     } @else if (!play.state()!.outcome) {
       @if (selected(); as field) {
-        @if (play.state()!.harvester.fieldId !== field.id) {
+        @if (selectedHarvester()?.fieldId !== field.id) {
           <button type="button" hudButton variant="go" [disabled]="!preview()" (click)="send()">
-            Send harvester to {{ fieldName(field.id).toLowerCase() }}
+            Send {{ shortName(selectedHarvesterId()) }} to {{ fieldName(field.id).toLowerCase() }}
           </button>
         }
       }
@@ -103,24 +106,22 @@
 
   @if (play.state(); as state) {
     <section hudPanel class="panel run" aria-label="Harvester">
-      <header>
-        <span class="hud-label">Harvester · {{ fieldName(state.harvester.fieldId) }}</span>
-        <h2 [class.alert]="state.harvester.phase === 'stranded' || state.harvester.phase === 'idle'">
-          {{ phaseLabels[state.harvester.phase] }}
-        </h2>
-      </header>
-      <hud-meter
-        label="Battery"
-        [value]="state.harvester.batteryJ / state.harvester.capacityJ"
-        [reserve]="state.harvester.reserveJ / state.harvester.capacityJ"
-        [text]="kWh(state.harvester.batteryJ) + ' kWh'"
-      />
-      <hud-meter
-        label="Bin"
-        tone="mars"
-        [value]="state.harvester.loadKg / state.harvester.hopperKg"
-        [text]="state.harvester.loadKg.toFixed(0) + ' kg'"
-      />
+      <div class="fleet" role="group" aria-label="Harvesters">
+        @for (h of state.harvesters; track h.id) {
+          <button type="button" hudButton [attr.aria-pressed]="h.id === selectedHarvesterId()" (click)="selectedHarvesterId.set(h.id)">
+            {{ shortName(h.id) }} · {{ h.fieldId ? fieldName(h.fieldId) : 'no orders' }}
+          </button>
+        }
+      </div>
+      @if (selectedHarvester(); as h) {
+        <header>
+          <h2 [class.alert]="h.phase === 'stranded' || h.phase === 'idle'">{{ phaseLabels[h.phase] }}</h2>
+        </header>
+        <hud-meter label="Battery" [value]="h.batteryJ / h.capacityJ" [reserve]="h.reserveJ / h.capacityJ" [text]="kWh(h.batteryJ) + ' kWh'" />
+        <hud-meter label="Bin" tone="mars" [value]="h.loadKg / h.hopperKg" [text]="h.loadKg.toFixed(0) + ' kg'" />
+      }
+      <p class="hint">Click a harvester to select it, right-click an ore field to send it there.</p>
+
       <h3 class="hud-label">Base · {{ state.credits.toFixed(0) }} cr</h3>
       <hud-meter
         label="Stored"
@@ -132,6 +133,10 @@
         <dd>{{ kW(state.power.generationW) }} kW</dd>
         <dt>Charging</dt>
         <dd>{{ kW(state.power.chargingW) }} kW</dd>
+        @if (state.harvesterOrder.inFlight !== null) {
+          <dt>Lander</dt>
+          <dd>Harvester · {{ (state.harvesterOrder.inFlight * 100).toFixed(0) }} %</dd>
+        }
         @for (job of constructions(); track job.id) {
           <dt>Building</dt>
           <dd>{{ buildLabels[job.kind] ?? job.kind }} · {{ (job.progress * 100).toFixed(0) }} %</dd>
@@ -139,6 +144,16 @@
       </dl>
       @if (!state.outcome) {
         <div class="build" role="group" aria-label="Build">
+          <button
+            type="button"
+            hudButton
+            [disabled]="!state.harvesterOrder.possible || !state.harvesterOrder.affordable"
+            title="Harvester: flown in by the lander, needs a landing pad"
+            [attr.aria-label]="'Order harvester, ' + state.harvesterOrder.cost + ' credits'"
+            (click)="play.orderHarvester()"
+          >
+            Harvester · {{ state.harvesterOrder.cost }} cr
+          </button>
           @for (option of state.buildOptions; track option.kind) {
             <button
               type="button"

@@ -8,7 +8,8 @@
   [homeRoute]="run.state() ? null : (plan().mission?.inbound?.nodes ?? null)"
   [buildings]="site().layout.buildings"
   [boulders]="crater().obstacles"
-  [harvester]="run.state()"
+  [harvesters]="run.state() ? [run.state()!] : []"
+  [selectedHarvester]="run.state()?.id ?? null"
   [follow]="follow()"
   (pointPicked)="goal.set($event)"
 ></canvas>
