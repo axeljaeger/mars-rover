@@ -106,8 +106,8 @@ export class MissionRun {
   readonly bay = new ChargingBay();
   private readonly harvesters: HarvesterSim[] = [];
   private readonly returnField: ReturnField;
-  /** Sweep progress per field, shared by all harvesters. */
-  private readonly cursors = new Map<string, number>();
+  /** Which harvester works which ore cell, shared by all harvesters. */
+  private readonly claims = new Map<number, string>();
   private readonly standing = new Set<string>();
   private readonly constructions: Construction[] = [];
   private delivery: { readonly startS: number; readonly doneS: number } | null = null;
@@ -134,7 +134,7 @@ export class MissionRun {
       ore: this.ore,
       power: this.power,
       bay: this.bay,
-      cursors: this.cursors,
+      claims: this.claims,
       park: layout.parking[this.harvesters.length],
       startS: this.t,
     });

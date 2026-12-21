@@ -4,8 +4,6 @@
     shading="natural"
     [costmap]="site.costmap"
     [oreCells]="oreCells()"
-    [sweep]="harvesterSweep()?.path ?? null"
-    [sweepDone]="harvesterSweep()?.done ?? 0"
     [explored]="showSearch() ? search() : null"
     [exploredFades]="true"
     [buildings]="baseView().buildings"

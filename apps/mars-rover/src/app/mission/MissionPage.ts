@@ -1,15 +1,7 @@
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { createMissionSite, findMission, layOre, type BuildOption, type Building, type MissionEvent } from '@mars-rover/sim';
-import {
-  findPath,
-  nearestNode,
-  oreNodeAt,
-  planCoverage,
-  type CoveragePlan,
-  type OreDeposit,
-  type WorldPoint,
-} from '@mars-rover/terrain';
+import { CLEAN_KG, findPath, harvestOrder, nearestNode, oreNodeAt, type OreDeposit, type WorldPoint } from '@mars-rover/terrain';
 import { HudButton, HudMeter, HudPanel } from '@mars-rover/ui';
 import { TerrainLabCanvas } from '../terrain-lab/TerrainLabCanvas';
 import { MissionPlay } from './mission-play';
@@ -78,23 +70,6 @@ export class MissionPage {
     const points = [site.terrain.base, ...site.ore];
     const center = { x: avg(points.map((p) => p.x)), z: avg(points.map((p) => p.z)) };
     return { center, radius: 300 };
-  });
-
-  /** Sweep plans per field, computed once: the same planner the simulation uses, so the same meander. */
-  private readonly coverages = new Map<string, CoveragePlan | null>();
-  private coverageOf(field: OreDeposit): CoveragePlan | null {
-    const site = this.site();
-    if (!site) return null;
-    if (!this.coverages.has(field.id)) this.coverages.set(field.id, planCoverage(site.costmap, { center: field, radiusM: field.radiusM }));
-    return this.coverages.get(field.id) ?? null;
-  }
-
-  /** The selected harvester's meander, and how far along it the field has been swept. */
-  protected readonly harvesterSweep = computed(() => {
-    const harvester = this.selectedHarvester();
-    const field = this.site()?.ore.find((o) => o.id === harvester?.fieldId);
-    const plan = field ? this.coverageOf(field) : null;
-    return harvester && plan ? { path: plan.path, done: harvester.sweepCursor } : null;
   });
 
   /**
@@ -193,9 +168,7 @@ export class MissionPage {
     const field = this.fieldAt(point);
     let target = point;
     if (field) {
-      const plan = this.coverageOf(field);
-      const cursor = harvester.fieldId === field.id ? harvester.sweepCursor : 0;
-      target = plan?.path[cursor] ?? field;
+      target = this.firstCell(field) ?? field;
       this.play.assign(harvester.id, field.id);
     } else {
       this.play.move(harvester.id, point);
@@ -203,6 +176,18 @@ export class MissionPage {
     const { grid } = site.costmap.field;
     const path = findPath(site.costmap, nearestNode(grid, harvester.position), nearestNode(grid, target), { recordExpanded: true });
     this.search.set(path?.expandedNodes ?? null);
+  }
+
+  /** Where a harvester sent to `field` starts: the field's next cell with ore, in the simulation's CNC order. */
+  private firstCell(field: OreDeposit): WorldPoint | null {
+    const site = this.site();
+    const cells = this.initialOre();
+    const kg = this.oreCells()?.kg;
+    if (!site || !cells || !kg) return null;
+    const node = harvestOrder(cells, field.id, site.layout.unload.entry).find((n) => kg[n] >= CLEAN_KG);
+    if (node === undefined) return null;
+    const { grid } = site.costmap.field;
+    return { x: grid.originX + (node % grid.cols) * grid.cellSize, z: grid.originZ + Math.floor(node / grid.cols) * grid.cellSize };
   }
 
   /** The ore field under `point`: a cell of it, or close to its centre. */
@@ -283,14 +268,14 @@ export class MissionPage {
       case 'moving':
         return 'Driving to the picked point';
       case 'departed':
-        return `Trip ${event.trip} to the ${this.fieldName(event.fieldId).toLowerCase()} (${kWh(event.plannedJ)} kWh)`;
+        return `${event.direct ? 'Straight back' : `Trip ${event.trip}`} to the ${this.fieldName(event.fieldId).toLowerCase()}: ${event.cells} cells, ${kWh(event.plannedJ)} kWh`;
       case 'sweepStarted':
-        return 'Sweep started';
+        return 'Scraping';
       case 'turnedBack':
         return {
           reserve: 'Return reserve reached – turning back',
           hopperFull: 'Bin full – turning back',
-          layerDone: 'Layer swept – turning back',
+          noCells: 'No free cell left – turning back',
           depleted: 'Field exhausted – turning back',
         }[event.reason];
       case 'unloaded':

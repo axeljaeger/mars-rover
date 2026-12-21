@@ -133,7 +133,17 @@ export function evaluateMove(costmap: Costmap, from: number, step: GridStep): Mo
 
   const run = Math.hypot(step.di, step.dj) * grid.cellSize;
   const rise = heights[to] - heights[from];
-  const pitchDeg = gradeToDeg(rise / run);
+  // Long moves pass between nodes: a crest there (a bank narrower than two
+  // cells) would be jumped. So the pitch counts up to the midpoint and from it.
+  const brushedBy = brushed(i, j, step);
+  const mid = brushedBy.length
+    ? (step.di !== 0 && step.dj !== 0 && Math.abs(step.di) === Math.abs(step.dj)
+        ? heights[from] + heights[to] + brushedBy.reduce((sum, [bi, bj]) => sum + heights[toIndex(grid, bi, bj)], 0)
+        : brushedBy.reduce((sum, [bi, bj]) => sum + heights[toIndex(grid, bi, bj)], 0) * 2) / 4
+    : (heights[from] + heights[to]) / 2;
+  // Twice the larger half-rise: equals |rise| on an even slope, more over a crest or into a dip.
+  const steepest = Math.max(Math.abs(mid - heights[from]), Math.abs(heights[to] - mid)) * 2;
+  const pitchDeg = (rise < 0 ? -1 : 1) * gradeToDeg(steepest / run);
 
   // Side slope: gradient (averaged over both ends) projected onto the normal of the heading.
   const ux = (step.di * grid.cellSize) / run;
@@ -162,18 +172,20 @@ export function evaluateMove(costmap: Costmap, from: number, step: GridStep): Mo
  * Diagonal and knight moves pass between nodes. Without this check they would
  * cut corners of obstacles, or jump clean over a one-node-thick wall.
  */
-function crossesObstacle({ obstacles, field: { grid } }: Costmap, i: number, j: number, { di, dj }: GridStep): boolean {
+function crossesObstacle({ obstacles, field: { grid } }: Costmap, i: number, j: number, step: GridStep): boolean {
+  return brushed(i, j, step).some(([ti, tj]) => obstacles[toIndex(grid, ti, tj)] === 1);
+}
+
+/** Nodes the straight line from (i, j) to (i + di, j + dj) brushes past; none for a straight step. */
+function brushed(i: number, j: number, { di, dj }: GridStep): [number, number][] {
   const ai = Math.abs(di);
   const aj = Math.abs(dj);
-  if (ai + aj < 2) return false;
-  // Nodes the straight line from (i, j) to (i + di, j + dj) brushes past.
-  const touched =
-    ai === 2
-      ? [[i + di / 2, j], [i + di / 2, j + dj]]
-      : aj === 2
-        ? [[i, j + dj / 2], [i + di, j + dj / 2]]
-        : [[i + di, j], [i, j + dj]];
-  return touched.some(([ti, tj]) => obstacles[toIndex(grid, ti, tj)] === 1);
+  if (ai + aj < 2) return [];
+  return ai === 2
+    ? [[i + di / 2, j], [i + di / 2, j + dj]]
+    : aj === 2
+      ? [[i, j + dj / 2], [i + di, j + dj / 2]]
+      : [[i + di, j], [i, j + dj]];
 }
 
 function blocked(reason: BlockReason): MoveEvaluation {
