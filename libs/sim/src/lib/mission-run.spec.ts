@@ -1,4 +1,4 @@
-import { FIELD_EMPTY_KG, planMission } from '@mars-rover/terrain';
+import { FIELD_EMPTY_KG, findPath, harvestOrder, nearestNode, planMission } from '@mars-rover/terrain';
 import { describe, expect, it } from 'vitest';
 import { MissionRun } from './mission-run';
 import { createMissionSite, FIRST_SHIFT, findMission, type MissionSpec } from './missions';
@@ -31,6 +31,17 @@ describe('First shift', () => {
     expect(east.straight).toBeLessThan(north.straight);
     expect(east.driven).toBeGreaterThan(east.straight * 1.3);
     expect(east.driven).toBeGreaterThanOrEqual(north.driven);
+  });
+
+  it('never plans over the ridge, from wherever the harvester starts', () => {
+    const { costmap, layout } = site;
+    const { grid, heights } = costmap.field;
+    const run = new MissionRun(site);
+    const target = harvestOrder(run.ore, 'east', layout.unload.entry)[0];
+    for (const from of [...layout.parking, layout.dock.approach, layout.unload.exit]) {
+      const path = findPath(costmap, nearestNode(grid, from), target)!;
+      expect(Math.max(...path.nodes.map((n) => heights[n]))).toBeLessThan(3);
+    }
   });
 
   it('waits at its parking spot until it gets a field', () => {
