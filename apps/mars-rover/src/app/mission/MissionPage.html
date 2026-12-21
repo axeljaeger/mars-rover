@@ -57,7 +57,7 @@
     <!-- Card above the selected harvester. -->
     @if (selectedHarvester(); as h) {
       @if (cardAt(); as at) {
-        <section hudPanel class="card" [style.left.px]="at.x" [style.top.px]="at.y" aria-label="Selected harvester">
+        <section hudPanel class="card" [class.beside]="at.y < cardRoomPx" [style.left.px]="at.x" [style.top.px]="at.y" aria-label="Selected harvester">
           <header>
             <strong>{{ shortName(h.id) }}</strong>
             <span [class.alert]="h.phase === 'idle' || h.phase === 'stranded'">{{ phaseLabels[h.phase] }}</span>
@@ -85,7 +85,7 @@
             type="button"
             hudButton
             [disabled]="!option.affordable || !option.plotFree || !!state.outcome"
-            [title]="buildLabels[option.kind] + ': ' + buildHints[option.kind]"
+            [title]="buildLabels[option.kind] + ': ' + buildHints()[option.kind]"
             [attr.aria-label]="buildLabels[option.kind] + ', ' + option.cost + ' credits'"
             (click)="play.build(option.kind)"
           >
@@ -133,7 +133,12 @@
           <dd>{{ outcome.energyKWhPerTonne.toFixed(2) }} kWh/t · par {{ site.mission.parKWhPerTonne.toFixed(2) }} {{ outcome.energyStar ? '★' : '' }}</dd>
         </dl>
         <div class="group">
-          <button type="button" hudButton variant="go" (click)="restart()">Play again</button>
+          @if (outcome.result === 'complete' && nextMission(); as next) {
+            <a hudButton variant="go" [routerLink]="['/mission', next.id]">Next · {{ next.title }}</a>
+            <button type="button" hudButton (click)="restart()">Play again</button>
+          } @else {
+            <button type="button" hudButton variant="go" (click)="restart()">Play again</button>
+          }
           <a hudButton routerLink="/maps">Back to maps</a>
         </div>
       </section>

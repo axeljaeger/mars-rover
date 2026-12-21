@@ -145,6 +145,8 @@ export class TerrainLab {
         return `No drivable lane in ${event.fieldId}`;
       case 'moving':
         return 'Driving to a picked point';
+      case 'noRoute':
+        return 'No route to the picked point';
       case 'departed':
         return `Trip ${event.trip} – ${event.cells} cells${event.direct ? ', straight from the refinery' : ''} (${this.kWh(event.plannedJ)} kWh planned)`;
       case 'sweepStarted':

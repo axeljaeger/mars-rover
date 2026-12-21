@@ -129,6 +129,11 @@ p {
   font-size: 0.8rem;
   pointer-events: auto;
 
+  /* No room above, near the top edge. */
+  &.beside {
+    transform: translate(1.75rem, -1rem);
+  }
+
   header {
     display: flex;
     align-items: baseline;

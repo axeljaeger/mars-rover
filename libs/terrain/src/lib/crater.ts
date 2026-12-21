@@ -5,6 +5,18 @@ import { createHeightField, type HeightField } from './height-field';
 import { fractalNoise, seededRandom, valueNoise } from './noise';
 import { computeSlopeField, degToGrade } from './slope';
 
+export const OreDepositSchema = z
+  .object({
+    id: z.string(),
+    x: z.number().finite(),
+    z: z.number().finite(),
+    tonnes: z.number().positive(),
+    radiusM: z.number().positive().default(30).describe('Radius of the ore field to sweep'),
+  })
+  .meta({ id: 'OreDeposit' });
+
+export type OreDeposit = z.output<typeof OreDepositSchema>;
+
 /**
  * Parameters of the procedural crater map. Defaults give the "Krater" mission:
  * a ~1.5 km simple crater whose wall steepness varies around the rim. Most of
@@ -31,7 +43,8 @@ export const CraterParamsSchema = z
     boulderDensity: z.number().min(0).max(0.3).default(0.04).describe('Share of boulder nodes on a steep wall'),
     rimIrregularity: z.number().min(0).max(0.2).default(0.03).describe('Relative wobble of the rim radius'),
     roughnessM: z.number().min(0).default(2).describe('Amplitude of small-scale bumps'),
-    oreDeposits: z.int().min(0).max(20).default(4),
+    oreDeposits: z.int().min(0).max(20).default(4).describe('Number of ore fields scattered over the floor'),
+    ore: z.array(OreDepositSchema).optional().describe('Hand-placed ore fields (missions), instead of scattered ones'),
     baseDistanceM: z.number().positive().default(900).describe('Distance of the landing pad from the crater centre'),
     padRadiusM: z.number().positive().default(35).describe('Radius of the levelled landing pad'),
   })
@@ -43,18 +56,6 @@ export const CraterParamsSchema = z
   .meta({ id: 'CraterParams' });
 
 export type CraterParams = z.output<typeof CraterParamsSchema>;
-
-export const OreDepositSchema = z
-  .object({
-    id: z.string(),
-    x: z.number().finite(),
-    z: z.number().finite(),
-    tonnes: z.number().positive(),
-    radiusM: z.number().positive().default(30).describe('Radius of the ore field to sweep'),
-  })
-  .meta({ id: 'OreDeposit' });
-
-export type OreDeposit = z.output<typeof OreDepositSchema>;
 
 export interface CraterMap {
   readonly params: CraterParams;
@@ -197,6 +198,16 @@ export function generateCrater(input: z.input<typeof CraterParamsSchema> = {}): 
     const apron = r < floorRadius + 20 && r > floorRadius - 80 ? 0.4 : 0;
     const density = params.boulderDensity * (0.05 + Math.max(steep, apron));
     if (!nearBase[k] && random() < density) obstacles[k] = 1;
+  }
+
+  if (params.ore) {
+    // Hand-placed fields: the whole field is workable, not just its middle.
+    for (let k = 0; k < n; k++) {
+      const { i, j } = toCoord(grid, k);
+      const p = nodeToWorld(grid, i, j);
+      if (params.ore.some((o) => Math.hypot(p.x - o.x, p.z - o.z) < o.radiusM + 10)) obstacles[k] = 0;
+    }
+    return { params, field, center: { x: 0, z: 0 }, base, rampAngles, obstacles, ore: params.ore };
   }
 
   // Ore on the far half of the floor: every trip has to get down the wall.

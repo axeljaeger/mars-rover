@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { createMissionSite, findMission, layOre, type BuildOption, type Building, type MissionEvent } from '@mars-rover/sim';
+import { createMissionSite, findMission, layOre, MISSIONS, PowerSpecSchema, type BuildOption, type Building, type MissionEvent } from '@mars-rover/sim';
 import { CLEAN_KG, findPath, harvestOrder, nearestNode, oreNodeAt, type OreDeposit, type WorldPoint } from '@mars-rover/terrain';
 import { HudButton, HudMeter, HudPanel } from '@mars-rover/ui';
 import { TerrainLabCanvas } from '../terrain-lab/TerrainLabCanvas';
@@ -8,8 +8,9 @@ import { MissionPlay } from './mission-play';
 
 const kWh = (joules: number) => (joules / 3.6e6).toFixed(2);
 
-/** How close (m) a tap has to be to a harvester to select it. */
+/** How close (m) a tap has to be to a harvester to select it; on large maps, seen from farther away, this share of the map. */
 const HARVESTER_TAP_M = 9;
+const HARVESTER_TAP_SHARE = 0.02;
 /** How long the log keeps a line on screen. */
 const LOG_LINES = 4;
 
@@ -37,6 +38,7 @@ export class MissionPage {
 
   protected readonly play = inject(MissionPlay);
   protected readonly mission = computed(() => findMission(this.missionId()));
+  protected readonly nextMission = computed(() => MISSIONS[MISSIONS.findIndex((m) => m.id === this.missionId()) + 1] ?? null);
   protected readonly site = computed(() => {
     const mission = this.mission();
     return mission ? createMissionSite(mission) : null;
@@ -58,6 +60,8 @@ export class MissionPage {
   );
   /** Where the selected harvester is on screen, for its card. */
   protected readonly cardAt = signal<{ x: number; y: number } | null>(null);
+  /** Closer to the top edge than this the card has no room above the harvester (it would cover the top bar) and moves beside it. */
+  protected readonly cardRoomPx = 240;
   protected readonly showSearch = signal(true);
   /** The search behind the last order; the canvas replays and fades it. */
   protected readonly search = signal<Int32Array | null>(null);
@@ -68,8 +72,8 @@ export class MissionPage {
     const site = this.site();
     if (!site) return null;
     const points = [site.terrain.base, ...site.ore];
-    const center = { x: avg(points.map((p) => p.x)), z: avg(points.map((p) => p.z)) };
-    return { center, radius: 300 };
+    const center = { x: middle(points.map((p) => p.x)), z: middle(points.map((p) => p.z)) };
+    return { center, radius: site.terrain.params.sizeM * 0.94 };
   });
 
   /**
@@ -96,11 +100,11 @@ export class MissionPage {
     landingPad: 'Landing pad',
   };
   protected readonly buildIcons: Record<BuildOption['kind'], string> = { solar: 'solar_power', battery: 'battery_charging_full', landingPad: 'flight_land' };
-  protected readonly buildHints: Record<BuildOption['kind'], string> = {
-    solar: '+0.6 kW generation',
+  protected readonly buildHints = computed<Record<BuildOption['kind'], string>>(() => ({
+    solar: `+${PowerSpecSchema.parse(this.mission()?.power ?? {}).solarKW} kW generation`,
     battery: 'stores surplus, charges fast',
     landingPad: 'lets the lander bring another harvester',
-  };
+  }));
 
   /** Buildings under construction and a harvester in flight, for the progress readout. */
   protected readonly underway = computed(() => {
@@ -129,10 +133,13 @@ export class MissionPage {
   });
 
   constructor() {
-    // A new mission (or the same one again) starts with nothing selected.
+    // Another mission on the same page (the "next mission" link) starts at its briefing.
     effect(() => {
       this.missionId();
+      this.play.stop();
       this.selectedHarvesterId.set(null);
+      this.search.set(null);
+      this.follow.set(false);
     });
   }
 
@@ -155,9 +162,12 @@ export class MissionPage {
   protected tap(point: WorldPoint) {
     const state = this.play.state();
     if (!state) return;
-    const harvester = state.harvesters.find((h) => Math.hypot(h.position.x - point.x, h.position.z - point.z) <= HARVESTER_TAP_M);
-    if (harvester) {
-      this.selectedHarvesterId.set(harvester.id);
+    const reach = Math.max(HARVESTER_TAP_M, (this.site()?.terrain.params.sizeM ?? 0) * HARVESTER_TAP_SHARE);
+    const nearest = state.harvesters
+      .map((h) => ({ id: h.id, distance: Math.hypot(h.position.x - point.x, h.position.z - point.z) }))
+      .sort((a, b) => a.distance - b.distance)[0];
+    if (nearest && nearest.distance <= reach) {
+      this.selectedHarvesterId.set(nearest.id);
       return;
     }
     this.order(point);
@@ -270,6 +280,8 @@ export class MissionPage {
         return `Ordered to the ${this.fieldName(event.fieldId).toLowerCase()}`;
       case 'moving':
         return 'Driving to the picked point';
+      case 'noRoute':
+        return 'No way there – too steep or blocked';
       case 'departed':
         return `${event.direct ? 'Straight back' : `Trip ${event.trip}`} to the ${this.fieldName(event.fieldId).toLowerCase()}: ${event.cells} cells, ${kWh(event.plannedJ)} kWh`;
       case 'sweepStarted':
@@ -297,4 +309,4 @@ export class MissionPage {
   }
 }
 
-const avg = (values: readonly number[]) => values.reduce((a, b) => a + b, 0) / values.length;
+const middle = (values: readonly number[]) => (Math.min(...values) + Math.max(...values)) / 2;

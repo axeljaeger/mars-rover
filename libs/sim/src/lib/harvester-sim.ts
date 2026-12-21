@@ -4,9 +4,11 @@ import {
   driveEnergyJ,
   findPath,
   heightAt,
+  inBounds,
   nearestNode,
   nodeToWorld,
   toCoord,
+  toIndex,
   type Costmap,
   type OreDeposit,
   type ReturnField,
@@ -91,6 +93,8 @@ export type TripEnd =
 export type SimEvent = { readonly t: number } & (
   | { readonly type: 'assigned'; readonly fieldId: string }
   | { readonly type: 'moving'; readonly to: WorldPoint }
+  /** The picked point cannot be reached: a cliff, a rock or a building. */
+  | { readonly type: 'noRoute'; readonly to: WorldPoint }
   /** `direct`: straight from the refinery, without charging in between. */
   | { readonly type: 'departed'; readonly trip: number; readonly fieldId: string; readonly plannedJ: number; readonly cells: number; readonly direct: boolean }
   | { readonly type: 'sweepStarted' }
@@ -333,11 +337,16 @@ export class HarvesterSim {
 
   /**
    * Drives to `to` and waits there for orders; drops the current job. Not
-   * while tipping at the refinery or stranded.
+   * while tipping at the refinery or stranded, and not to a point no route
+   * leads to – then it carries on with what it was doing.
    * @returns false if the order was refused.
    */
   moveTo(to: WorldPoint): boolean {
     if (this.phase === 'unloading' || this.phase === 'stranded') return false;
+    if (!this.connected(nearestNode(this.site.costmap.field.grid, to))) {
+      this.events.push({ t: this.t, type: 'noRoute', to });
+      return false;
+    }
     const { dock } = this.site;
     this.job = null;
     this.releaseClaims();
@@ -777,11 +786,42 @@ export class HarvesterSim {
   private route(a: WorldPoint, b: WorldPoint): WorldPoint[] {
     const { costmap } = this.site;
     const { grid } = costmap.field;
-    const path = findPath(costmap, nearestNode(grid, a), nearestNode(grid, b), { turnPenalty: this.spec.turnPenalty });
+    const path = findPath(costmap, this.startNode(a), nearestNode(grid, b), { turnPenalty: this.spec.turnPenalty });
     return (path?.nodes ?? []).map((n) => {
       const { i, j } = toCoord(grid, n);
       return nodeToWorld(grid, i, j);
     });
+  }
+
+  /** A route leads from `node` to the refinery – and, as the slope limits hold both ways, back. */
+  private connected(node: number): boolean {
+    return Number.isFinite(this.returnField.cost[node]);
+  }
+
+  /**
+   * Node a route from `p` starts at: the nearest one that is connected. On the
+   * refinery's ramp or in the bay the very nearest may lie under a building.
+   */
+  private startNode(p: WorldPoint): number {
+    const { grid } = this.site.costmap.field;
+    const nearest = nearestNode(grid, p);
+    if (this.connected(nearest)) return nearest;
+    const at = toCoord(grid, nearest);
+    let best = nearest;
+    let bestDistance = Infinity;
+    for (let dj = -3; dj <= 3; dj++) {
+      for (let di = -3; di <= 3; di++) {
+        if (!inBounds(grid, at.i + di, at.j + dj)) continue;
+        const node = toIndex(grid, at.i + di, at.j + dj);
+        const w = nodeToWorld(grid, at.i + di, at.j + dj);
+        const distance = Math.hypot(w.x - p.x, w.z - p.z);
+        if (distance < bestDistance && this.connected(node)) {
+          best = node;
+          bestDistance = distance;
+        }
+      }
+    }
+    return best;
   }
 
   /** Driving energy along a polyline with `loadKg` on board. */
