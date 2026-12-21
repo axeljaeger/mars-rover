@@ -1,6 +1,6 @@
 # Build and install with tooling; ship only Nx's standalone deployment output.
-ARG BUILD_IMAGE=node:24-alpine
-ARG RUNTIME_IMAGE=node:24-alpine
+ARG BUILD_IMAGE=node:26-alpine
+ARG RUNTIME_IMAGE=node:26-alpine
 FROM ${BUILD_IMAGE} AS build
 USER root
 WORKDIR /app
