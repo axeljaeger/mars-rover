@@ -1,0 +1,59 @@
+name: Chromatic
+# Publishes the Storybook (app components + design system in libs/ui) to
+# Chromatic for every pull request and for main. Chromatic adds its own
+# checks to the PR: "Storybook Publish" links the hosted Storybook of that
+# commit, "UI Tests" lists visual changes to review against main.
+#
+# Needs the repository secret CHROMATIC_PROJECT_TOKEN (Chromatic project ->
+# Manage -> Configure). Without it the job is skipped.
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: chromatic-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  NX_DAEMON: 'false'
+  NX_NO_CLOUD: 'true'
+jobs:
+  chromatic:
+    # Fork PRs don't get secrets.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CHROMATIC_PROJECT_TOKEN: ${{ secrets.CHROMATIC_PROJECT_TOKEN }}
+    steps:
+      - name: Check for Chromatic token
+        if: env.CHROMATIC_PROJECT_TOKEN == ''
+        run: echo "::notice::CHROMATIC_PROJECT_TOKEN is not set, skipping Chromatic."
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+        if: env.CHROMATIC_PROJECT_TOKEN != ''
+        with:
+          fetch-depth: 0 # Chromatic needs history to find the baseline build
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: env.CHROMATIC_PROJECT_TOKEN != ''
+        with:
+          node-version: '24'
+      - if: env.CHROMATIC_PROJECT_TOKEN != ''
+        run: corepack enable
+      - if: env.CHROMATIC_PROJECT_TOKEN != ''
+        run: pnpm install --frozen-lockfile
+      - if: env.CHROMATIC_PROJECT_TOKEN != ''
+        run: pnpm build:storybook
+      - uses: chromaui/action@9aca33c55a08693ae01e4242ffb6b4c9dea27cbd # v19.0.1
+        if: env.CHROMATIC_PROJECT_TOKEN != ''
+        with:
+          storybookBuildDir: dist/storybook/mars-rover
+          # Visual changes are reviewed in Chromatic's "UI Tests" check,
+          # they shouldn't turn this job red.
+          exitZeroOnChanges: true
+          # TurboSnap needs a Vite stats file from the Storybook build, which
+          # the Angular builder doesn't emit; snapshot all stories instead.
+          onlyChanged: false
+          # Changes merged to main become the new baseline.
+          autoAcceptChanges: main

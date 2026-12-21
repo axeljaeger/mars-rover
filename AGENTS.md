@@ -42,7 +42,7 @@ Useful URLs:
 - `pnpm lint`: lint all workspace projects.
 - `pnpm test`: run unit tests (backend + shared lib, vitest).
 - `pnpm storybook`: run frontend Storybook (app components + design system).
-- `pnpm build:storybook`: static Storybook build (runs in CI).
+- `pnpm build:storybook`: static Storybook build (runs in CI). `.github/workflows/chromatic.yml` publishes it to Chromatic per PR and for main (secret `CHROMATIC_PROJECT_TOKEN`); Chromatic's PR checks link the hosted Storybook and the visual diff review.
 - `pnpm generate:api`: regenerate `libs/mars-rover-api` from the running backend OpenAPI spec.
 
 ## WebMCP
