@@ -17,14 +17,16 @@ export class MissionPlay {
   readonly log = signal<readonly MissionEvent[]>([]);
   readonly error = signal<string | null>(null);
   /** Simulated seconds per real second; 0 = paused. */
-  readonly warp = signal(60);
+  readonly warp = signal(0);
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.stop());
   }
 
-  start(missionId: string) {
+  /** Starts `missionId` running at `warp` simulated seconds per real second. */
+  start(missionId: string, warp: number) {
     this.stop();
+    this.warp.set(warp);
     this.worker = new Worker(new URL('./mission-play.worker', import.meta.url), { type: 'module' });
     this.worker.onmessage = ({ data }: MessageEvent<FromMissionWorker>) => {
       if (data.type === 'error') return this.error.set(data.message);

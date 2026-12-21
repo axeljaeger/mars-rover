@@ -118,12 +118,15 @@ export class MissionPage {
 
   protected readonly recentLog = computed(() => this.play.log().slice(0, LOG_LINES));
 
-  protected readonly warps = [
-    { warp: 0, label: 'Pause', icon: 'pause' },
-    { warp: 30, label: '×30', icon: '' },
-    { warp: 60, label: '×60', icon: '' },
-    { warp: 120, label: '×120', icon: '' },
-  ];
+  /** Pause, play at the mission's own pace, or twice that. */
+  protected readonly warps = computed(() => {
+    const scale = this.site()?.mission.timeScale ?? 1;
+    return [
+      { warp: 0, label: 'Pause', icon: 'pause' },
+      { warp: scale, label: 'Play', icon: 'play_arrow' },
+      { warp: 2 * scale, label: 'Fast forward', icon: 'fast_forward' },
+    ];
+  });
 
   constructor() {
     // A new mission (or the same one again) starts with nothing selected.
@@ -135,7 +138,7 @@ export class MissionPage {
 
   protected start() {
     const mission = this.mission();
-    if (mission) this.play.start(mission.id);
+    if (mission) this.play.start(mission.id, mission.timeScale);
     this.selectedHarvesterId.set('harvester-1');
   }
 
@@ -210,10 +213,10 @@ export class MissionPage {
   protected readonly kWh = kWh;
   protected readonly tonnes = (kg: number) => (kg / 1000).toFixed(1);
   protected readonly percent = (share: number) => `${(share * 100).toFixed(0)} %`;
+  /** Mission time as the player lives it: simulated seconds over the mission's time scale, m:ss. */
   protected readonly clock = (seconds: number) => {
-    const h = Math.floor(seconds / 3600);
-    const m = Math.floor((seconds % 3600) / 60);
-    return `T+${h}:${String(m).padStart(2, '0')}`;
+    const real = Math.floor(seconds / (this.site()?.mission.timeScale ?? 1));
+    return `${Math.floor(real / 60)}:${String(real % 60).padStart(2, '0')}`;
   };
   protected readonly starList = [1, 2, 3];
 

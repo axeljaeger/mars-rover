@@ -26,7 +26,7 @@
       <hud-meter class="goal" label="Goal" tone="mars" [value]="goalShare()" [text]="tonnes(state.deliveredKg) + ' / ' + tonnes(state.goalKg) + ' t'" />
       <span class="clock">{{ clock(state.t) }}</span>
       <div class="group" role="group" aria-label="Speed">
-        @for (option of warps; track option.warp) {
+        @for (option of warps(); track option.warp) {
           <button type="button" hudButton [attr.aria-pressed]="play.warp() === option.warp" [attr.aria-label]="option.label" (click)="play.setWarp(option.warp)">
             @if (option.icon) {
               <span class="material-symbols-outlined" aria-hidden="true">{{ option.icon }}</span>
