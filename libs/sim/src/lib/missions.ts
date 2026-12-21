@@ -77,9 +77,9 @@ export const FIRST_SHIFT: MissionSpec = {
     'The ship is down and the refinery is running. Two ore fields are in reach: the east field lies behind the ' +
     'curved ridge, which is too steep to cross – the route planner has to find the way round. The north field is ' +
     'open ground. Tap the harvester, then tap a field to send it there. ' +
-    'It is noon; the sun sets at T+2:00. The ship alone charges the harvester slowly. Spend the credits the refinery ' +
-    'pays on solar fields while the sun is high, a battery storage to keep what they make, and a landing pad for a ' +
-    'second harvester – it arrives with an almost empty battery.',
+    'The ship alone charges the harvester slowly. Spend the credits the refinery pays on solar fields for more energy, ' +
+    'a battery storage for fast charging, and a landing pad for a second harvester – it arrives with an almost empty ' +
+    'battery.',
   map: {
     seed: 11,
     // Coarse on purpose: 32 × 32 cells of 10 m. Short drives, little time warp, every cell readable.
@@ -105,8 +105,8 @@ export const FIRST_SHIFT: MissionSpec = {
   },
   facing: { x: 55, z: -25 },
   goalKg: 10_000,
-  // Reached with two solar fields plus either the battery storage or a second harvester; solar alone takes 2:11.
-  parTimeS: 1.9 * 3600,
+  // Needs the battery storage: two solar fields alone take 2:32, with the storage 2:10.
+  parTimeS: 2.2 * 3600,
   parKWhPerTonne: 0.38,
   startBuildings: ['lander', 'refinery'],
   creditsPerKg: 1,
@@ -118,9 +118,10 @@ export const FIRST_SHIFT: MissionSpec = {
   ],
   // Flown in nearly flat: a second harvester needs energy too, it is no free battery.
   harvesterOrder: { cost: 2000, deliveryS: 900, max: 2, batteryShare: 0.2 },
-  // Starts at local noon, sunset at T+2:00. Solar fields are strong while the sun is high; what the
-  // harvesters cannot take right away is lost unless a battery storage keeps it.
-  power: { solarKW: 1.5, sun: { noonS: 0, halfDayS: 2 * 3600 } },
+  // Energy vs power: solar fields add energy, but the charger only gets what is generated right now plus
+  // what the ship's small battery can push (0.5 kW). A battery storage keeps the surplus while the
+  // harvesters are out and pushes 5 kW: the harvester charges in minutes instead of most of an hour.
+  power: { solarKW: 0.8, shipStoreKW: 0.5 },
   // The harvester takes up to 6 kW; what it gets depends on what the base can supply.
   harvester: { chargeKW: 6 },
 };

@@ -203,13 +203,3 @@ hud-meter {
     color: var(--mr-warn);
   }
 }
-
-.sun {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-
-  .material-symbols-outlined {
-    font-size: 1rem;
-  }
-}
