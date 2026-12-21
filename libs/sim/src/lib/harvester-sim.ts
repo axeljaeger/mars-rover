@@ -277,6 +277,7 @@ export class HarvesterSim {
    * @param options.park where it waits for orders. With one, it starts there (battery full) and parks
    *   whenever it runs out of work; without one it starts and waits in the charging bay.
    * @param options.startS simulation time it joins at (a harvester delivered mid-mission).
+   * @param options.batteryShare charge it starts with, share of the battery (default full).
    */
   constructor(
     readonly site: HarvestSite,
@@ -290,12 +291,13 @@ export class HarvesterSim {
       claims?: Map<number, string>;
       park?: WorldPoint;
       startS?: number;
+      batteryShare?: number;
     } = {},
   ) {
     this.spec = HarvesterSpecSchema.parse(spec);
     const { costmap, dock, unload, field } = site;
     this.capacityJ = this.spec.batteryKWh * 3.6e6;
-    this.batteryJ = this.capacityJ;
+    this.batteryJ = this.capacityJ * Math.min(1, Math.max(0, options.batteryShare ?? 1));
     this.id = options.id ?? 'harvester';
     this.t = options.startS ?? 0;
     this.ore = options.ore ?? createOreCells(costmap.field.grid);
