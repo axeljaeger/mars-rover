@@ -32,6 +32,9 @@ const LIFT = 2;
 /** Height of the ore column over the richest cell. */
 const COLUMN_MAX_M = 14;
 
+/** From farther away than this (m) the selection ring grows with the distance, so the harvester stays easy to spot. */
+const RING_FULL_SIZE_M = 200;
+
 /** Seconds the explored-cells overlay takes to replay the search. */
 const SEARCH_REPLAY_S = 2.5;
 /** With `exploredFades`: how long the finished search stays, then how long it takes to fade out. */
@@ -190,7 +193,7 @@ export class TerrainLabCanvas implements OnDestroy {
    */
   private readonly drawExplored = effect(() => {
     const nodes = this.explored();
-    const { field } = this.costmap();
+    const { field, gradX, gradZ } = this.costmap();
     this.exploredMesh?.dispose();
     this.exploredMesh = null;
     if (!nodes?.length) return;
@@ -202,10 +205,13 @@ export class TerrainLabCanvas implements OnDestroy {
     const matrices = new Float32Array(nodes.length * 16);
     const colors = new Float32Array(nodes.length * 4);
     const flat = Quaternion.RotationYawPitchRoll(0, Math.PI / 2, 0);
+    const tilt = new Quaternion();
     nodes.forEach((n, k) => {
       const { i, j } = toCoord(field.grid, n);
       const { x, z } = nodeToWorld(field.grid, i, j);
-      Matrix.Compose(Vector3.One(), flat, new Vector3(x, field.heights[n] + 0.6, z)).copyToArray(matrices, k * 16);
+      // Tilted with the ground, so the tiles do not sink into the crater wall.
+      Quaternion.FromUnitVectorsToRef(Vector3.UpReadOnly, new Vector3(-gradX[n], 1, -gradZ[n]).normalize(), tilt);
+      Matrix.Compose(Vector3.One(), tilt.multiply(flat), new Vector3(x, field.heights[n] + 0.6, z)).copyToArray(matrices, k * 16);
       const t = k / nodes.length;
       colors.set([0.28 + 0.7 * t, 0.84 - 0.4 * t, 0.76 - 0.6 * t, 1], k * 4);
     });
@@ -243,6 +249,8 @@ export class TerrainLabCanvas implements OnDestroy {
     this.oreKey = key;
     this.oreMesh?.dispose();
     this.oreMesh = null;
+    this.columnMesh?.dispose();
+    this.columnMesh = null;
     this.oreNodes = [];
     if (!cells) return;
     for (let n = 0; n < cells.field.length; n++) if (cells.field[n] >= 0) this.oreNodes.push(n);
@@ -271,18 +279,17 @@ export class TerrainLabCanvas implements OnDestroy {
    * Wireframe columns over the ore cells: height = ore left, so the stock
    * reads like a bar chart on the map. The selected harvester's cells for
    * this trip light up in the accent colour, the one it scrapes in white –
-   * the plan is visible before it is driven.
+   * the plan is visible before it is driven. One mesh per ore layout, updated
+   * in place: a new one per snapshot would not be ready to draw on slow GPUs.
    */
   private readonly drawColumns = effect(() => {
     const cells = this.oreCells();
     const state = this.selectedState();
     const { field } = this.costmap();
-    this.columnMesh?.dispose();
-    this.columnMesh = null;
     if (!cells || !this.oreNodes.length) return;
     const planned = new Set(state?.plannedCells ?? []);
     const current = state?.cell ?? null;
-    const half = field.grid.cellSize * 0.32;
+    const fullHalf = field.grid.cellSize * 0.32;
     const lines: Vector3[][] = [];
     const colors: Color4[][] = [];
     const rest = new Color4(...rgb(sceneTheme.node), 1);
@@ -290,10 +297,11 @@ export class TerrainLabCanvas implements OnDestroy {
     const now = new Color4(1, 1, 1, 1);
     for (const n of this.oreNodes) {
       const kg = cells.kg[n];
-      if (kg < 0.5) continue;
       const { i, j } = toCoord(field.grid, n);
       const { x, z } = nodeToWorld(field.grid, i, j);
-      const y0 = field.heights[n] + 0.3;
+      // The line count must stay the same, so an empty cell's column shrinks to a point under the ground.
+      const half = kg < 0.5 ? 0 : fullHalf;
+      const y0 = field.heights[n] + (kg < 0.5 ? -5 : 0.3);
       const y1 = y0 + COLUMN_MAX_M * (kg / this.oreMaxKg);
       const color = n === current ? now : planned.has(n) ? next : rest;
       const corners = [
@@ -307,10 +315,12 @@ export class TerrainLabCanvas implements OnDestroy {
       for (const [cx, cz] of corners) lines.push([new Vector3(cx, y0, cz), new Vector3(cx, y1, cz)]);
       for (let k = 0; k < 6; k++) colors.push(lines[lines.length - 6 + k].map(() => color));
     }
-    if (!lines.length) return;
-    const mesh = CreateLineSystem('ore-columns', { lines, colors }, this.view.scene);
-    mesh.isPickable = false;
-    this.columnMesh = mesh;
+    if (this.columnMesh) {
+      CreateLineSystem('ore-columns', { lines, colors, instance: this.columnMesh });
+      return;
+    }
+    this.columnMesh = CreateLineSystem('ore-columns', { lines, colors, updatable: true }, this.view.scene);
+    this.columnMesh.isPickable = false;
   });
 
   private readonly colourOre = effect(() => {
@@ -447,8 +457,9 @@ export class TerrainLabCanvas implements OnDestroy {
     this.emitScreen(node && node.isEnabled() ? node.position : null);
     if (!node) return;
     this.selectionRing.position.set(node.position.x, node.position.y + 0.3, node.position.z);
+    const camera = this.view.scene.activeCamera as ArcRotateCamera;
+    this.selectionRing.scaling.setAll(Math.max(1, camera.radius / RING_FULL_SIZE_M));
     if (this.follow()) {
-      const camera = this.view.scene.activeCamera as ArcRotateCamera;
       // In place: assigning `target` would keep the camera where it is and only turn it.
       camera.target.copyFrom(Vector3.Lerp(camera.target, node.position, k));
     }

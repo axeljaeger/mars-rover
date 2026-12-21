@@ -3,12 +3,14 @@ import {
   createCostmap,
   createOreCells,
   type OreCells,
+  generateCrater,
   generatePlain,
   type Costmap,
+  type CraterMap,
+  type CraterParamsSchema,
   type OreDeposit,
-  type PlainParams,
+  type PlainMap,
   type PlainParamsSchema,
-  type TerrainMap,
 } from '@mars-rover/terrain';
 import type { z } from 'zod';
 import { addBuildingObstacles, layoutBase, type BaseLayout, type BuildingKind } from './base-layout';
@@ -25,6 +27,11 @@ export interface BuildOption {
   readonly plots: readonly string[];
 }
 
+/** The mission's terrain: which generator builds it, and its parameters. */
+export type MissionMap =
+  | ({ readonly kind: 'plain' } & z.input<typeof PlainParamsSchema>)
+  | ({ readonly kind: 'crater' } & z.input<typeof CraterParamsSchema>);
+
 /**
  * A mission: a hand-built map, a goal and the yardsticks for the stars.
  * Data only – {@link createMissionSite} turns it into a playable site, the
@@ -36,7 +43,7 @@ export interface MissionSpec {
   /** The one thing this mission teaches. */
   readonly lesson: string;
   readonly briefing: string;
-  readonly map: z.input<typeof PlainParamsSchema>;
+  readonly map: MissionMap;
   /** Where the base faces: the refinery ramp and the charging bay point here. */
   readonly facing: { readonly x: number; readonly z: number };
   /** Deliver this much ore to the refinery to finish. */
@@ -87,6 +94,7 @@ export const FIRST_SHIFT: MissionSpec = {
     'a battery storage for fast charging, and a landing pad for a second harvester – it arrives with an almost empty ' +
     'battery.',
   map: {
+    kind: 'plain',
     seed: 11,
     // Coarse on purpose: 32 × 32 cells of 10 m. Short drives, little time warp, every cell readable.
     sizeM: 320,
@@ -134,14 +142,70 @@ export const FIRST_SHIFT: MissionSpec = {
   harvester: { chargeKW: 6 },
 };
 
-export const MISSIONS: readonly MissionSpec[] = [FIRST_SHIFT];
+/**
+ * Mission 2, "Switchbacks": the ship stands on the plain beside a crater. A
+ * small field lies up here, the bulk of the ore on the crater floor. The wall
+ * is cliff except for one slumped stretch, and even that is steeper than the
+ * harvester may drive head-on: the planner zigzags. Nobody drew that road –
+ * it follows from the pitch limit and the price of a turn.
+ */
+export const SWITCHBACKS: MissionSpec = {
+  id: 'switchbacks',
+  title: 'Switchbacks',
+  lesson: 'Slopes in the cost model',
+  briefing:
+    'Most of the ore lies on the crater floor, 75 metres down. The wall is a cliff except for one slumped stretch, and ' +
+    'even there it is too steep to drive straight down – watch the route planner find the switchbacks. ' +
+    'Driving down is almost free, but climbing out with a full bin drains the battery, so the harvester turns ' +
+    'back early enough to get home. The small plateau field is the cheap ore: it pays for a battery storage, a landing ' +
+    'pad and a second harvester, but it does not hold enough for the goal.',
+  map: {
+    kind: 'crater',
+    seed: 18,
+    // Finer than mission 1: the hairpins need a few cells of width.
+    sizeM: 720,
+    cellSize: 8,
+    diameterM: 420,
+    depthM: 75,
+    rimHeightM: 12,
+    wallSlopeDeg: 46,
+    rampSlopeDeg: 34.5,
+    gullyDepthM: 2,
+    roughnessM: 1,
+    baseDistanceM: 300,
+    padRadiusM: 50,
+    ore: [
+      { id: 'plateau', x: -95, z: 285, tonnes: 4, radiusM: 25 },
+      { id: 'crater', x: -20, z: -45, tonnes: 12, radiusM: 36 },
+    ],
+  },
+  facing: { x: 0, z: 0 },
+  goalKg: 8000,
+  // 3:08 at the table. Plateau first takes 2:48 with the second harvester before the storage, 2:58 the other
+  // way round, 3:13 with the storage alone and 3:42 without building. Starting in the crater: 3:49 at best.
+  parTimeS: 2.35 * 3600,
+  // Every tonne from the crater costs its climb: 0.58 with the plateau field worked out first, 0.81 without it.
+  parKWhPerTonne: 0.65,
+  // A trip into the crater takes nearly half a battery, so the base starts with both solar fields.
+  startBuildings: ['lander', 'refinery', 'solar-1', 'solar-2'],
+  creditsPerKg: 1,
+  startCredits: 0,
+  buildOptions: FIRST_SHIFT.buildOptions.filter((option) => option.kind !== 'solar'),
+  harvesterOrder: FIRST_SHIFT.harvesterOrder,
+  power: FIRST_SHIFT.power,
+  timeScale: 45,
+  harvester: FIRST_SHIFT.harvester,
+};
+
+/** In playing order. */
+export const MISSIONS: readonly MissionSpec[] = [FIRST_SHIFT, SWITCHBACKS];
 
 export const findMission = (id: string) => MISSIONS.find((mission) => mission.id === id) ?? null;
 
 /** Everything a mission runs on. */
 export interface MissionSite {
   readonly mission: MissionSpec;
-  readonly terrain: TerrainMap & { readonly params: PlainParams };
+  readonly terrain: PlainMap | CraterMap;
   readonly layout: BaseLayout;
   /** Boulders and buildings as obstacles. */
   readonly costmap: Costmap;
@@ -150,7 +214,7 @@ export interface MissionSite {
 
 /** Map, base around the landed ship, costmap. Deterministic: same mission, same site. */
 export function createMissionSite(mission: MissionSpec): MissionSite {
-  const terrain = generatePlain(mission.map);
+  const terrain = mission.map.kind === 'crater' ? generateCrater(mission.map) : generatePlain(mission.map);
   const layout = layoutBase(terrain.base, mission.facing);
   const obstacles = addBuildingObstacles(terrain.field.grid, terrain.obstacles, layout.buildings);
   const costmap = createCostmap(terrain.field, {}, obstacles);
@@ -168,6 +232,6 @@ function arc(center: { x: number; z: number }, radius: number, fromDeg: number, 
 /** The mission's ore as cells, fresh for one play. Deterministic, so the page can draw it before the worker starts. */
 export function layOre(site: MissionSite): OreCells {
   const cells = createOreCells(site.costmap.field.grid);
-  for (const field of site.ore) addOreField(cells, field, { seed: site.mission.map.seed, obstacles: site.costmap.obstacles });
+  for (const field of site.ore) addOreField(cells, field, { seed: site.terrain.params.seed, obstacles: site.costmap.obstacles });
   return cells;
 }

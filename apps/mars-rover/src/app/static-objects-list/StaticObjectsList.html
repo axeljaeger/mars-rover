@@ -7,9 +7,11 @@
 <p class="hud-label">Mission control</p>
 <h1>mars rover</h1>
 <div class="actions">
-  <a hudButton variant="go" size="large" routerLink="/mission/first-shift">
-    <span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>Mission 1 · First shift
-  </a>
+  @for (mission of missions; track mission.id) {
+    <a hudButton variant="go" size="large" [routerLink]="['/mission', mission.id]">
+      <span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>Mission {{ $index + 1 }} · {{ mission.title }}
+    </a>
+  }
   <button type="button" hudButton size="large" (click)="create()">
     <span class="material-symbols-outlined" aria-hidden="true">add</span>New map
   </button>

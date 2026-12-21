@@ -122,6 +122,7 @@ export class MissionRun {
     for (const id of mission.startBuildings) this.standing.add(id);
     this.credits = mission.startCredits;
     this.power = new PowerGrid(mission.power);
+    for (const building of layout.buildings) if (this.standing.has(building.id)) this.connect(building);
     this.returnField = computeReturnField(costmap, nearestNode(costmap.field.grid, layout.unload.entry));
     this.addHarvester();
   }
@@ -280,10 +281,15 @@ export class MissionRun {
     for (const job of this.constructions.filter((c) => c.doneS <= t)) {
       this.constructions.splice(this.constructions.indexOf(job), 1);
       this.standing.add(job.id);
-      if (job.kind === 'solar') this.power.addSolarField();
-      else if (job.kind === 'battery') this.power.addStorage(job.id);
+      this.connect(job);
       this.events.push({ t: job.doneS, type: 'built', buildingId: job.id, kind: job.kind });
     }
+  }
+
+  /** Plugs a working building into the base's power. */
+  private connect({ id, kind }: { readonly id: string; readonly kind: BuildingKind }): void {
+    if (kind === 'solar') this.power.addSolarField();
+    else if (kind === 'battery') this.power.addStorage(id);
   }
 
   private freePlot(option: BuildOption): string | null {

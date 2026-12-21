@@ -12,6 +12,7 @@ import { StaticObjectsTile } from '../static-objects-tile/StaticObjectsTile';
 import { injectStaticObjectsListResource } from '../static-objects/static-objects.resources';
 import { staticObjectsPreviewUrl } from '../static-objects/static-objects.urls';
 import { registerMapListTools } from './maps.webmcp';
+import { MISSIONS } from '@mars-rover/sim';
 import { HudButton } from '@mars-rover/ui';
 
 @Component({
@@ -26,6 +27,7 @@ export class StaticObjectsList {
 
   /** Loaded by the `maps` route resource (see static-objects.resources.ts). */
   protected readonly staticObjectsList = injectStaticObjectsListResource();
+  protected readonly missions = MISSIONS;
   protected readonly previewUrl = staticObjectsPreviewUrl;
 
   constructor() {

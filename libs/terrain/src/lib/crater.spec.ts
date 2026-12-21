@@ -124,6 +124,18 @@ describe('generateCrater', () => {
     }
   });
 
+  it('takes hand-placed ore fields instead, clear of boulders', () => {
+    const field = { id: 'floor', x: -20, z: -45, tonnes: 10, radiusM: 60 };
+    const placed = generateCrater({ cellSize: 10, ore: [field] });
+    expect(placed.ore).toEqual([field]);
+    expect(placed.field.heights).toEqual(crater.field.heights);
+    const { grid } = placed.field;
+    const rocks = placed.obstacles.filter(
+      (rock, k) => rock && Math.hypot(grid.originX + (k % grid.cols) * 10 - field.x, grid.originZ + Math.floor(k / grid.cols) * 10 - field.z) < field.radiusM,
+    );
+    expect(rocks).toHaveLength(0);
+  });
+
   it('lands the ship on a level pad outside the rim', () => {
     expect(Math.hypot(crater.base.x, crater.base.z)).toBeGreaterThan(crater.params.diameterM / 2);
     const h = heightAt(crater.field, crater.base);
