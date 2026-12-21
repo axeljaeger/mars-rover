@@ -141,3 +141,19 @@ hud-meter {
     color: var(--mr-text-muted);
   }
 }
+
+h3 {
+  margin: 0.25rem 0 0;
+}
+
+.build {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+
+  .hud-button {
+    min-height: 2rem;
+    padding: 0 0.5rem;
+    font-size: 0.6rem;
+  }
+}

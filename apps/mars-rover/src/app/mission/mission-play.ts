@@ -1,5 +1,5 @@
 import { DestroyRef, inject, Injectable, signal } from '@angular/core';
-import type { MissionState, SimEvent } from '@mars-rover/sim';
+import type { BuildOption, MissionEvent, MissionState } from '@mars-rover/sim';
 import type { FromMissionWorker, ToMissionWorker } from './mission-play.messages';
 
 /** How many log lines the page keeps. */
@@ -14,7 +14,7 @@ export class MissionPlay {
   private worker: Worker | null = null;
 
   readonly state = signal<MissionState | null>(null);
-  readonly log = signal<readonly SimEvent[]>([]);
+  readonly log = signal<readonly MissionEvent[]>([]);
   readonly error = signal<string | null>(null);
   /** Simulated seconds per real second; 0 = paused. */
   readonly warp = signal(60);
@@ -36,6 +36,10 @@ export class MissionPlay {
 
   assign(fieldId: string) {
     this.send({ type: 'assign', fieldId });
+  }
+
+  build(kind: BuildOption['kind']) {
+    this.send({ type: 'build', kind });
   }
 
   setWarp(warp: number) {
