@@ -36,8 +36,8 @@ importers:
         specifier: ^9.40.0
         version: 9.40.0
       '@babylonjs/loaders':
-        specifier: ^9.39.0
-        version: 9.39.0(@babylonjs/core@9.40.0)(babylonjs-gltf2interface@9.23.0)
+        specifier: ^9.40.0
+        version: 9.40.0(@babylonjs/core@9.40.0)(babylonjs-gltf2interface@9.23.0)
       '@babylonjs/materials':
         specifier: ^9.40.0
         version: 9.40.0(@babylonjs/core@9.40.0)
@@ -1161,8 +1161,8 @@ packages:
   '@babylonjs/core@9.40.0':
     resolution: {integrity: sha512-XWjjp31lrA7Oer6OmMdgoQ8Fs1Zwd9NJFhz8m4J/BX84oJ+gmzPaMQbjl2n5bQR0zwk11CFEyAleBonMw8GF3w==}
 
-  '@babylonjs/loaders@9.39.0':
-    resolution: {integrity: sha512-yHqR1mdy3ZFzfWGP8zHgemaeH/vGhItVHpAoM6i5lWTpNTIvG7d/h1HTv0kyT1a185htlv0oQVazTX75EWYoWg==}
+  '@babylonjs/loaders@9.40.0':
+    resolution: {integrity: sha512-Tp91AhdU7nPq1kX+UASKxr4i3kx/SflDSWe6BxhL6YmfTCPKtHJeHW2XRL9wxx5TqLEVitkmbptkbZKxZ3e1aw==}
     peerDependencies:
       '@babylonjs/core': ^9.0.0
       babylonjs-gltf2interface: ^9.0.0
@@ -9284,7 +9284,7 @@ snapshots:
 
   '@babylonjs/core@9.40.0': {}
 
-  '@babylonjs/loaders@9.39.0(@babylonjs/core@9.40.0)(babylonjs-gltf2interface@9.23.0)':
+  '@babylonjs/loaders@9.40.0(@babylonjs/core@9.40.0)(babylonjs-gltf2interface@9.23.0)':
     dependencies:
       '@babylonjs/core': 9.40.0
       babylonjs-gltf2interface: 9.23.0
